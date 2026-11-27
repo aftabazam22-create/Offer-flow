@@ -16,6 +16,7 @@ import { HeroBannerSection } from './HeroBannerSection.js';
 import { FlashSaleSection } from './FlashSaleSection.js';
 import { OfferCampaignsSection } from './OfferCampaignsSection.js';
 import { ProductCard } from './ProductCard.js';
+import { ProductAdCard } from './ProductAdCard.js';
 import { useStore } from '../context/StoreContext.js';
 
 interface HomeViewProps {
@@ -43,7 +44,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const featuredProducts = products.filter((p) => p.isFeatured).slice(0, 8);
   const newArrivals = products.filter((p) => p.isNewArrival).slice(0, 8);
-  const activePromos = ads.filter((a) => a.isActive && a.showOnHomepage);
+  const activePromos = ads.filter(
+    (a) =>
+      a.isActive &&
+      a.showOnHomepage &&
+      a.placement !== 'product_feed' &&
+      a.placement !== 'product_page'
+  );
+  const inFeedAds = ads.filter(
+    (a) => a.isActive && (a.placement === 'product_feed' || a.placement === 'product_page')
+  );
   const waPhone = (settings?.whatsappNumber || '01745329020').replace(/[^0-9]/g, '');
   const waHref = `https://wa.me/${waPhone.startsWith('88') ? waPhone : `88${waPhone}`}`;
 
@@ -162,9 +172,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-          {featuredProducts.map((p) => (
-            <ProductCard key={p.id} product={p} onSelectProduct={onSelectProduct} />
-          ))}
+          {featuredProducts.map((p, idx) => {
+            const showAd =
+              inFeedAds.length > 0 &&
+              (featuredProducts.length >= 4
+                ? idx === 3
+                : featuredProducts.length >= 2 && idx === featuredProducts.length - 1);
+            return (
+              <React.Fragment key={p.id}>
+                <ProductCard product={p} onSelectProduct={onSelectProduct} />
+                {showAd && (
+                  <ProductAdCard
+                    ad={inFeedAds[0]}
+                    products={products}
+                    onSelectProduct={onSelectProduct}
+                    onNavigate={onNavigate}
+                  />
+                )}
+              </React.Fragment>
+            );
+          })}
         </div>
       </section>
 
@@ -243,9 +270,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-          {newArrivals.map((p) => (
-            <ProductCard key={p.id} product={p} onSelectProduct={onSelectProduct} />
-          ))}
+          {newArrivals.map((p, idx) => {
+            const adPick = inFeedAds[1 % inFeedAds.length] || inFeedAds[0];
+            const showAd =
+              inFeedAds.length > 0 &&
+              (newArrivals.length >= 4
+                ? idx === 3
+                : newArrivals.length >= 2 && idx === newArrivals.length - 1);
+            return (
+              <React.Fragment key={p.id}>
+                <ProductCard product={p} onSelectProduct={onSelectProduct} />
+                {showAd && adPick && (
+                  <ProductAdCard
+                    ad={adPick}
+                    products={products}
+                    onSelectProduct={onSelectProduct}
+                    onNavigate={onNavigate}
+                  />
+                )}
+              </React.Fragment>
+            );
+          })}
         </div>
       </section>
 

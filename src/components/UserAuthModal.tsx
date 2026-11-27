@@ -21,9 +21,11 @@ import {
   Truck,
   Sparkles,
   KeyRound,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import {
-  signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
@@ -33,7 +35,13 @@ import {
   signInWithPhoneNumber,
   ConfirmationResult,
 } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase.js';
+import {
+  auth,
+  signInWithGoogleSmart,
+  signInWithGoogleByRedirect,
+  detectInAppBrowser,
+  isEmbeddedIframe,
+} from '../firebase.js';
 import { useStore } from '../context/StoreContext.js';
 
 const BD_DISTRICTS = [
@@ -120,6 +128,8 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
     wishlistCount,
     t,
     showToast,
+    authRedirectError,
+    clearAuthRedirectError,
   } = useStore();
 
   const [mode, setMode] = useState<'login' | 'phone' | 'register'>('login');
@@ -137,8 +147,12 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [showRedirectHint, setShowRedirectHint] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const inAppBrowser = detectInAppBrowser();
+  const canRedirectFallback = !isEmbeddedIframe();
 
   // Profile editor state when logged in
   const [profName, setProfName] = useState('');
@@ -162,12 +176,14 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setError(null);
+      setError(authRedirectError || null);
+      if (authRedirectError) clearAuthRedirectError();
       setInfoMsg(null);
       setPassword('');
       setShowPassword(false);
       setOtpInput('');
       setConfirmationResult(null);
+      setShowRedirectHint(false);
     } else {
       cleanupRecaptcha();
     }
@@ -252,13 +268,48 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
     setError(null);
     setInfoMsg(null);
     try {
-      await signInWithPopup(auth, googleProvider);
-      showToast(t('Logged in with Google!', 'গুগল দিয়ে লগইন সফল হয়েছে!'));
+      const res = await signInWithGoogleSmart('user');
+      if (!res.redirected) {
+        showToast(t('Logged in with Google!', 'গুগল দিয়ে লগইন সফল হয়েছে!'));
+      }
     } catch (err: any) {
+      const code = err?.code || '';
+      if (
+        canRedirectFallback &&
+        (code === 'auth/popup-closed-by-user' ||
+          code === 'auth/popup-blocked' ||
+          code === 'auth/cancelled-popup-request')
+      ) {
+        setShowRedirectHint(true);
+      }
       setError(formatAuthError(err, 'Google Sign-In'));
     } finally {
       setLoading(false);
       setGoogleLoading(false);
+    }
+  };
+
+  const handleGoogleRedirectLogin = async () => {
+    setLoading(true);
+    setGoogleLoading(true);
+    setError(null);
+    try {
+      await signInWithGoogleByRedirect('user');
+    } catch (err: any) {
+      setError(formatAuthError(err, 'Google Sign-In'));
+      setLoading(false);
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleCopyStoreLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      showToast(t('Store link copied! Open it in Chrome or Safari.', 'লিংক কপি হয়েছে! Chrome বা Safari-তে পেস্ট করুন।'));
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      showToast(window.location.href);
     }
   };
 
@@ -600,6 +651,40 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
                   </p>
                 </div>
 
+                {inAppBrowser && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] space-y-2">
+                    <div className="flex items-start gap-2">
+                      <ExternalLink className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                      <div className="leading-relaxed">
+                        <p className="font-bold">
+                          {t(
+                            `Opened inside ${inAppBrowser} browser`,
+                            `আপনি ${inAppBrowser} ব্রাউজার থেকে খুলেছেন`
+                          )}
+                        </p>
+                        <p>
+                          {t(
+                            'Google blocks sign-in inside app browsers. Tap ⋮ (menu) → "Open in Chrome / Browser" or copy the link below.',
+                            'অ্যাপের ভেতরের ব্রাউজারে Google লগইন কাজ করে না। ডান উপরের ⋮ বাটন থেকে "Open in Chrome / Browser" দিন বা নিচে থেকে লিংক কপি করুন।'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyStoreLink}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors"
+                    >
+                      {copiedLink ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>
+                        {copiedLink
+                          ? t('Link Copied!', 'কপি হয়েছে!')
+                          : t('Copy Store Link for Chrome', 'Chrome-এ খুলতে লিংক কপি করুন')}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
                 {error && (
                   <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -615,19 +700,42 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
                 )}
 
                 {/* Official Google Sign-In Button */}
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={loading}
-                  className="w-full min-h-[44px] py-2.5 px-4 bg-white hover:bg-slate-50 active:scale-[0.99] text-slate-800 border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-3 transition-all disabled:opacity-50 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-rose-500 whitespace-nowrap"
-                >
-                  {googleLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-slate-600" />
-                  ) : (
-                    <GoogleLogoSvg className="w-4 h-4 shrink-0" />
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    disabled={loading}
+                    className="w-full min-h-[44px] py-2.5 px-4 bg-white hover:bg-slate-50 active:scale-[0.99] text-slate-800 border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-3 transition-all disabled:opacity-50 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-rose-500 whitespace-nowrap"
+                  >
+                    {googleLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-slate-600" />
+                    ) : (
+                      <GoogleLogoSvg className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{t('Continue with Google', 'Google দিয়ে দ্রুত লগইন করুন')}</span>
+                  </button>
+
+                  {canRedirectFallback && (
+                    <button
+                      type="button"
+                      onClick={handleGoogleRedirectLogin}
+                      disabled={loading}
+                      className={`w-full py-2 px-3 rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5 ${
+                        showRedirectHint
+                          ? 'bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100'
+                          : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                      }`}
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>
+                        {t(
+                          'Popup not opening on phone? Try Mobile Redirect Login',
+                          'ফোনে পপআপ কাজ না করলে Redirect লগইন দিয়ে চেষ্টা করুন'
+                        )}
+                      </span>
+                    </button>
                   )}
-                  <span>{t('Continue with Google', 'Google দিয়ে দ্রুত লগইন করুন')}</span>
-                </button>
+                </div>
 
                 <div className="relative flex items-center py-0.5">
                   <div className="flex-grow border-t border-slate-200" />

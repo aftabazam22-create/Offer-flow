@@ -83,6 +83,9 @@ function MainContent() {
     ads,
     storeLoading,
     toastMessage,
+    pendingAdminNavigate,
+    clearPendingAdminNavigate,
+    pendingAdminRedirectDenied,
   } = useStore();
 
   const [currentView, setCurrentView] = useState<string>('home');
@@ -93,6 +96,25 @@ function MainContent() {
   >([{ view: 'home' }]);
   const [isUserAuthModalOpen, setIsUserAuthModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+
+  // Auto-open Admin Dashboard after returning from a successful mobile Google Redirect sign-in
+  useEffect(() => {
+    if (pendingAdminNavigate && adminUser) {
+      setIsUserAuthModalOpen(false);
+      setIsAdminModalOpen(false);
+      setCurrentView('admin');
+      setViewParam(undefined);
+      setSelectedProductId(null);
+      clearPendingAdminNavigate();
+    }
+  }, [pendingAdminNavigate, adminUser]);
+
+  // Open AdminLoginModal if mobile Google Redirect returned with an unauthorized account
+  useEffect(() => {
+    if (pendingAdminRedirectDenied) {
+      setIsAdminModalOpen(true);
+    }
+  }, [pendingAdminRedirectDenied]);
 
   // Keep selectedProduct always synced with live Firestore products
   const selectedProduct = selectedProductId

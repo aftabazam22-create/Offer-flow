@@ -73,7 +73,7 @@ service cloud.firestore {
         (!('isNewArrival' in data) || data.isNewArrival is bool) &&
         (!('isFlashSale' in data) || data.isFlashSale is bool) &&
         (!('specifications' in data) || (data.specifications is list && data.specifications.size() <= 30)) &&
-        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 500)) &&
+        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 850000)) &&
         (!('deliveryInfo' in data) || (data.deliveryInfo is string && data.deliveryInfo.size() <= 1000)) &&
         (!('returnInfo' in data) || (data.returnInfo is string && data.returnInfo.size() <= 1000)) &&
         (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
@@ -118,14 +118,16 @@ service cloud.firestore {
 
     function isValidAd(data) {
       return data.keys().hasAll(['id', 'title', 'image', 'placement', 'showOnHomepage', 'isActive', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'title', 'subtitle', 'image', 'buttonText', 'targetUrl', 'placement', 'showOnHomepage', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'subtitle', 'image', 'buttonText', 'targetUrl', 'productId', 'videoUrl', 'placement', 'showOnHomepage', 'isActive', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
         (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 500)) &&
         data.image is string && data.image.size() >= 1 && data.image.size() <= 500000 &&
         (!('buttonText' in data) || (data.buttonText is string && data.buttonText.size() <= 80)) &&
         (!('targetUrl' in data) || (data.targetUrl is string && data.targetUrl.size() <= 300)) &&
-        data.placement in ['homepage_hero', 'promo_section', 'product_page', 'category_page', 'popup', 'announcement'] &&
+        (!('productId' in data) || (data.productId is string && data.productId.size() <= 128)) &&
+        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 850000)) &&
+        data.placement in ['homepage_hero', 'promo_section', 'product_feed', 'product_page', 'category_page', 'popup', 'announcement'] &&
         data.showOnHomepage is bool &&
         data.isActive is bool &&
         data.createdAt is timestamp &&

@@ -17,6 +17,9 @@ import { compressImageFile } from '../../utils/imageUtils.js';
 
 export const AdminBanners: React.FC = () => {
   const { banners, ads, flashSale: liveFlashSale, showToast } = useStore();
+  const promoAds = ads.filter(
+    (a) => a.placement !== 'product_feed' && a.placement !== 'product_page'
+  );
   const [flashSale, setFlashSale] = useState<FlashSaleConfig | null>(liveFlashSale);
   const [savingFlash, setSavingFlash] = useState(false);
 
@@ -370,7 +373,7 @@ export const AdminBanners: React.FC = () => {
               <span>Special Promotions</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Add, edit, or delete the dark “Special Promotion” spotlight cards on your homepage ({ads.length})
+              Add, edit, or delete the dark “Special Promotion” spotlight cards on your homepage ({promoAds.length})
             </p>
           </div>
           <button
@@ -382,7 +385,7 @@ export const AdminBanners: React.FC = () => {
           </button>
         </div>
 
-        {ads.length === 0 ? (
+        {promoAds.length === 0 ? (
           <div className="bg-white rounded-3xl p-8 border border-slate-100 text-center space-y-3">
             <p className="text-xs text-slate-500">
               No Special Promotions right now. Click “Add Special Promotion” to publish one on the homepage.
@@ -397,7 +400,7 @@ export const AdminBanners: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {ads.map((ad) => (
+            {promoAds.map((ad) => (
               <div
                 key={ad.id}
                 className="bg-gradient-to-br from-slate-900 via-rose-950 to-slate-900 text-white rounded-3xl p-5 shadow-sm border border-slate-800 flex flex-col justify-between gap-4"

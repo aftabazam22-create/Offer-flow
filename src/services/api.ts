@@ -40,6 +40,7 @@ import {
   OfferCampaignTheme,
   SiteSettings,
   UserProfile,
+  AdminRecord,
 } from '../types.js';
 import {
   SEED_CATEGORIES,
@@ -160,6 +161,8 @@ function normalizeAd(raw: Record<string, unknown>, id: string): Advertisement {
     image: (raw.image as string) || '',
     buttonText: (raw.buttonText as string) || 'Shop Now',
     targetUrl: (raw.targetUrl as string) || '/shop',
+    productId: (raw.productId as string) || '',
+    videoUrl: (raw.videoUrl as string) || '',
     placement: (raw.placement as Advertisement['placement']) || 'promo_section',
     showOnHomepage: raw.showOnHomepage !== false,
     isActive: raw.isActive !== false,
@@ -321,6 +324,92 @@ export const api = {
   async logout() {
     await signOut(auth);
     return { success: true };
+  },
+
+  // Multi-Admin Authorization (/admins/{uid})
+  async getAdmins(): Promise<AdminRecord[]> {
+    try {
+      const snap = await getDocs(collection(db, 'admins'));
+      return snap.docs.map((d) => {
+        const raw = d.data();
+        return {
+          uid: (raw.uid as string) || d.id,
+          email: (raw.email as string) || '',
+          name: (raw.name as string) || 'Admin',
+          role: raw.role === 'Super Admin' ? 'Super Admin' : 'Admin',
+          createdAt: toIsoString(raw.createdAt),
+        };
+      });
+    } catch (e) {
+      handleFirestoreError(e, OperationType.LIST, 'admins');
+    }
+  },
+
+  async addAdmin(input: {
+    uid: string;
+    email?: string;
+    name: string;
+    role: 'Super Admin' | 'Admin';
+  }): Promise<AdminRecord> {
+    const cleanUid = input.uid.trim();
+    if (!cleanUid || !/^[a-zA-Z0-9_-]{1,128}$/.test(cleanUid)) {
+      throw new Error('Invalid Firebase UID format.');
+    }
+    const cleanName = input.name.trim().slice(0, 120) || 'Admin';
+    const cleanEmail = (input.email || '').trim().slice(0, 200);
+    const cleanRole: 'Super Admin' | 'Admin' =
+      input.role === 'Super Admin' ? 'Super Admin' : 'Admin';
+
+    const payload: Record<string, unknown> = {
+      uid: cleanUid,
+      name: cleanName,
+      role: cleanRole,
+      createdAt: serverTimestamp(),
+    };
+    if (cleanEmail) {
+      payload.email = cleanEmail;
+    }
+
+    try {
+      const ref = doc(db, 'admins', cleanUid);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        const existingData = snap.data();
+        const updatePayload: Record<string, unknown> = {
+          uid: cleanUid,
+          name: cleanName,
+          role: cleanRole,
+          createdAt: existingData.createdAt || serverTimestamp(),
+        };
+        if (cleanEmail) {
+          updatePayload.email = cleanEmail;
+        }
+        await updateDoc(ref, updatePayload);
+      } else {
+        await setDoc(ref, payload);
+      }
+      return {
+        uid: cleanUid,
+        email: cleanEmail || undefined,
+        name: cleanName,
+        role: cleanRole,
+        createdAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      handleFirestoreError(e, OperationType.WRITE, `admins/${cleanUid}`);
+    }
+  },
+
+  async removeAdmin(uid: string): Promise<void> {
+    const cleanUid = uid.trim();
+    if (!cleanUid || cleanUid === ADMIN_UID) {
+      throw new Error('Primary owner account cannot be removed.');
+    }
+    try {
+      await deleteDoc(doc(db, 'admins', cleanUid));
+    } catch (e) {
+      handleFirestoreError(e, OperationType.DELETE, `admins/${cleanUid}`);
+    }
   },
 
   async getUserProfile(uid: string): Promise<UserProfile | null> {
@@ -540,7 +629,7 @@ export const api = {
       isNewArrival: data.isNewArrival !== false,
       isFlashSale: Boolean(data.isFlashSale),
       specifications: Array.isArray(data.specifications) ? data.specifications.slice(0, 30) : [],
-      videoUrl: (data.videoUrl || '').slice(0, 500),
+      videoUrl: (data.videoUrl || '').slice(0, 850000),
       deliveryInfo: (data.deliveryInfo || '').slice(0, 1000),
       returnInfo: (data.returnInfo || '').slice(0, 1000),
       rating: Number(data.rating ?? 4.8),
@@ -594,7 +683,7 @@ export const api = {
       isFlashSale: data.isFlashSale,
       specifications:
         data.specifications !== undefined ? data.specifications.slice(0, 30) : undefined,
-      videoUrl: data.videoUrl !== undefined ? data.videoUrl.slice(0, 500) : undefined,
+      videoUrl: data.videoUrl !== undefined ? data.videoUrl.slice(0, 850000) : undefined,
       deliveryInfo: data.deliveryInfo !== undefined ? data.deliveryInfo.slice(0, 1000) : undefined,
       returnInfo: data.returnInfo !== undefined ? data.returnInfo.slice(0, 1000) : undefined,
       rating: data.rating,
@@ -880,6 +969,8 @@ export const api = {
 
   async createAdvertisement(data: Partial<Advertisement>): Promise<Advertisement> {
     const id = data.id && /^[a-zA-Z0-9_-]+$/.test(data.id) ? data.id : makeId('ad');
+    const cleanProductId = (data.productId || '').trim().slice(0, 128);
+    const cleanVideoUrl = (data.videoUrl || '').trim().slice(0, 850000);
     const payload = stripUndefined({
       id,
       title: (data.title || 'Special Promotion').trim().slice(0, 200),
@@ -889,6 +980,8 @@ export const api = {
         'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=800&q=85',
       buttonText: (data.buttonText || 'Shop The Collection').trim().slice(0, 80),
       targetUrl: (data.targetUrl || '/shop').trim().slice(0, 300),
+      productId: cleanProductId || undefined,
+      videoUrl: cleanVideoUrl || undefined,
       placement: data.placement || 'promo_section',
       showOnHomepage: data.showOnHomepage !== false,
       isActive: data.isActive !== false,
@@ -912,6 +1005,8 @@ export const api = {
       image: data.image !== undefined ? data.image.trim() : undefined,
       buttonText: data.buttonText !== undefined ? data.buttonText.trim().slice(0, 80) : undefined,
       targetUrl: data.targetUrl !== undefined ? data.targetUrl.trim().slice(0, 300) : undefined,
+      productId: data.productId !== undefined ? data.productId.trim().slice(0, 128) : undefined,
+      videoUrl: data.videoUrl !== undefined ? data.videoUrl.trim().slice(0, 850000) : undefined,
       placement: data.placement,
       showOnHomepage: data.showOnHomepage,
       isActive: data.isActive,

@@ -14,12 +14,15 @@ import {
   CheckCircle2,
   MessageSquare,
   ChevronRight,
-  Sparkles
+  Sparkles,
+  Video,
+  ExternalLink,
 } from 'lucide-react';
 import { Product, Review } from '../types.js';
 import { useStore } from '../context/StoreContext.js';
 import { api } from '../services/api.js';
 import { ProductCard } from './ProductCard.js';
+import { parseVideoSource } from '../utils/videoUtils.js';
 
 interface ProductDetailsProps {
   product: Product;
@@ -48,6 +51,7 @@ export const ProductDetailsView: React.FC<ProductDetailsProps> = ({
   } = useStore();
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [showVideo, setShowVideo] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'desc' | 'specs' | 'reviews' | 'delivery'>('desc');
@@ -62,6 +66,7 @@ export const ProductDetailsView: React.FC<ProductDetailsProps> = ({
 
   useEffect(() => {
     setActiveImageIndex(0);
+    setShowVideo(false);
     setQuantity(1);
     setSelectedColor(product.colors && product.colors.length > 0 ? product.colors[0] : '');
     loadReviews();
@@ -113,6 +118,13 @@ export const ProductDetailsView: React.FC<ProductDetailsProps> = ({
     ? product.images
     : ['https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=85'];
 
+  const parsedVideo = parseVideoSource(product.videoUrl);
+  const warrantySpec = Array.isArray(product.specifications)
+    ? product.specifications.find(
+        (s) => s.label.trim().toLowerCase().includes('warranty') && s.value.trim().length > 0
+      )
+    : undefined;
+
   return (
     <div className="space-y-10 animate-in fade-in duration-300">
       
@@ -151,10 +163,10 @@ export const ProductDetailsView: React.FC<ProductDetailsProps> = ({
       {/* Primary Product Card View */}
       <div className="bg-white rounded-3xl p-5 sm:p-8 border border-slate-100 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8">
         
-        {/* Left: Images Gallery (5 cols) */}
+        {/* Left: Images & Video Gallery (5 cols) */}
         <div className="lg:col-span-5 space-y-4">
           <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-slate-50 border border-slate-100">
-            {product.discountPercentage > 0 && (
+            {product.discountPercentage > 0 && !showVideo && (
               <span className="absolute top-3 left-3 z-10 bg-rose-600 text-white text-xs font-black px-2.5 py-1 rounded-md shadow-xs">
                 -{product.discountPercentage}% OFF
               </span>
@@ -169,22 +181,73 @@ export const ProductDetailsView: React.FC<ProductDetailsProps> = ({
             >
               <Heart className={`w-4 h-4 ${isFavorite ? 'fill-rose-600' : ''}`} />
             </button>
-            <img
-              src={images[activeImageIndex] || images[0]}
-              alt={product.name}
-              className="w-full h-full object-cover object-center transition-all duration-300"
-            />
+
+            {showVideo && parsedVideo ? (
+              <div className="w-full h-full bg-black flex items-center justify-center">
+                {parsedVideo.type === 'video' ? (
+                  <video
+                    src={parsedVideo.src}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="w-full h-full object-contain"
+                  />
+                ) : parsedVideo.type === 'iframe' ? (
+                  <iframe
+                    src={parsedVideo.src}
+                    title={product.name}
+                    className="w-full h-full border-0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : (
+                  <a
+                    href={parsedVideo.src}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>{t('Watch Product Video', 'প্রোডাক্টের ভিডিও দেখুন')}</span>
+                  </a>
+                )}
+              </div>
+            ) : (
+              <img
+                src={images[activeImageIndex] || images[0]}
+                alt={product.name}
+                className="w-full h-full object-cover object-center transition-all duration-300"
+              />
+            )}
           </div>
 
-          {/* Thumbnails */}
-          {images.length > 1 && (
+          {/* Thumbnails (+ optional Video toggle) */}
+          {(images.length > 1 || parsedVideo) && (
             <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {parsedVideo && (
+                <button
+                  type="button"
+                  onClick={() => setShowVideo(true)}
+                  className={`w-16 h-16 rounded-xl overflow-hidden border-2 shrink-0 flex flex-col items-center justify-center gap-0.5 transition-all ${
+                    showVideo
+                      ? 'border-rose-600 bg-rose-600 text-white ring-2 ring-rose-500/20'
+                      : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
+                  }`}
+                >
+                  <Video className="w-5 h-5" />
+                  <span className="text-[10px] font-black">{t('Video', 'ভিডিও')}</span>
+                </button>
+              )}
               {images.map((img, idx) => (
                 <button
                   key={idx}
-                  onClick={() => setActiveImageIndex(idx)}
+                  type="button"
+                  onClick={() => {
+                    setShowVideo(false);
+                    setActiveImageIndex(idx);
+                  }}
                   className={`w-16 h-16 rounded-xl overflow-hidden border-2 shrink-0 transition-all ${
-                    activeImageIndex === idx
+                    !showVideo && activeImageIndex === idx
                       ? 'border-rose-600 ring-2 ring-rose-500/20'
                       : 'border-slate-200 opacity-70 hover:opacity-100'
                   }`}
@@ -445,14 +508,24 @@ export const ProductDetailsView: React.FC<ProductDetailsProps> = ({
             </div>
 
             <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-100 space-y-2">
-              <h4 className="font-bold text-emerald-900">{t('7-Day Warranty & Return Policy', '৭ দিনের রিটার্ন পলিসি')}</h4>
+              <h4 className="font-bold text-emerald-900">{t('Return & Replacement Policy', 'রিটার্ন ও এক্সচেঞ্জ পলিসি')}</h4>
               <p className="text-xs text-emerald-800 leading-relaxed">
                 {t(
-                  'If you find any manufacturing defect or damage upon receiving the package, please contact our WhatsApp helpline (01745329020) immediately with your unboxing video. We offer replacement or full refund within 7 days.',
-                  'পণ্য হাতে পাওয়ার পর কোনো সমস্যা থাকলে বা পছন্দ না হলে আমাদের হোয়াটসঅ্যাপ নম্বরে (০১৭৪৫৩২৯০২০) দ্রুত জানান। আমরা ৭ দিনের মধ্যে পণ্য পরিবর্তন বা সম্পূর্ণ মূল্য ফেরত দিয়ে থাকি।'
+                  `If you find any manufacturing defect or damage upon receiving the package, please contact our WhatsApp helpline (${settings?.whatsappNumber || '01745329020'}) immediately with your unboxing video. We offer replacement or refund within 7 days.`,
+                  `পণ্য হাতে পাওয়ার পর কোনো সমস্যা থাকলে বা পছন্দ না হলে আমাদের হোয়াটসঅ্যাপ নম্বরে (${settings?.whatsappNumber || '01745329020'}) দ্রুত জানান। আমরা ৭ দিনের মধ্যে পণ্য পরিবর্তন বা মূল্য ফেরত দিয়ে থাকি।`
                 )}
               </p>
             </div>
+
+            {warrantySpec && (
+              <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-100 space-y-1">
+                <h4 className="font-bold text-blue-900 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-blue-600" />
+                  <span>{t('Product Warranty', 'পণ্যের ওয়ারেন্টি')}</span>
+                </h4>
+                <p className="text-xs text-blue-800 font-semibold">{warrantySpec.value}</p>
+              </div>
+            )}
           </div>
         )}
 

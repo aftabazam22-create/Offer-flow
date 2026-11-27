@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { SlidersHorizontal, Search, X, Check, ArrowUpDown, Flame, Clock } from 'lucide-react';
 import { Product, Category } from '../types.js';
 import { ProductCard } from './ProductCard.js';
+import { ProductAdCard } from './ProductAdCard.js';
 import { useStore } from '../context/StoreContext.js';
 
 interface ShopViewProps {
@@ -27,7 +28,14 @@ export const ShopView: React.FC<ShopViewProps> = ({
   onSelectProduct,
   onNavigate,
 }) => {
-  const { t, formatPrice, offers, language } = useStore();
+  const { t, formatPrice, offers, ads, language } = useStore();
+  const inFeedAds = useMemo(
+    () =>
+      ads.filter(
+        (a) => a.isActive && (a.placement === 'product_feed' || a.placement === 'product_page')
+      ),
+    [ads]
+  );
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'All');
   const [search, setSearch] = useState<string>(initialSearch || '');
@@ -327,9 +335,32 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
-              {filteredProducts.map((p) => (
-                <ProductCard key={p.id} product={p} onSelectProduct={onSelectProduct} />
-              ))}
+              {filteredProducts.map((p, idx) => {
+                const shouldShowAd =
+                  inFeedAds.length > 0 &&
+                  (filteredProducts.length >= 4
+                    ? (idx + 1) % 4 === 0
+                    : filteredProducts.length >= 2 && idx === filteredProducts.length - 1);
+                const adIndex =
+                  filteredProducts.length >= 4
+                    ? (Math.floor((idx + 1) / 4) - 1) % inFeedAds.length
+                    : 0;
+                const adToShow = shouldShowAd ? inFeedAds[adIndex] : undefined;
+
+                return (
+                  <React.Fragment key={p.id}>
+                    <ProductCard product={p} onSelectProduct={onSelectProduct} />
+                    {adToShow && (
+                      <ProductAdCard
+                        ad={adToShow}
+                        products={products}
+                        onSelectProduct={onSelectProduct}
+                        onNavigate={onNavigate}
+                      />
+                    )}
+                  </React.Fragment>
+                );
+              })}
             </div>
           )}
         </main>

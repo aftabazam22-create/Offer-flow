@@ -1,5 +1,14 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+  browserLocalPersistence,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  User,
+} from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -9,8 +18,92 @@ export const ADMIN_EMAIL = 'aftab.azam22@gmail.com';
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+setPersistence(auth, browserLocalPersistence).catch(() => {});
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export type GoogleRedirectIntent = 'user' | 'admin' | 'orders';
+const REDIRECT_INTENT_KEY = 'offer_flow_google_redirect_intent';
+
+export function isEmbeddedIframe(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function isMobileBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+    navigator.userAgent || ''
+  );
+}
+
+export function detectInAppBrowser(): string | null {
+  if (typeof navigator === 'undefined') return null;
+  const ua = navigator.userAgent || '';
+  if (/FBAN|FBAV|FB_IAB/i.test(ua)) return 'Facebook / Messenger';
+  if (/Instagram/i.test(ua)) return 'Instagram';
+  if (/WhatsApp/i.test(ua)) return 'WhatsApp';
+  if (/BytedanceWebview|musical_ly|TikTok/i.test(ua)) return 'TikTok';
+  if (/Line\//i.test(ua)) return 'LINE';
+  if (/MicroMessenger/i.test(ua)) return 'WeChat';
+  if (/\bwv\b/i.test(ua) && /Android/i.test(ua)) return 'In-App Browser';
+  return null;
+}
+
+export function setGoogleRedirectIntent(intent: GoogleRedirectIntent): void {
+  try {
+    sessionStorage.setItem(REDIRECT_INTENT_KEY, intent);
+  } catch {}
+}
+
+export function consumeGoogleRedirectIntent(): GoogleRedirectIntent | null {
+  try {
+    const val = sessionStorage.getItem(REDIRECT_INTENT_KEY) as GoogleRedirectIntent | null;
+    sessionStorage.removeItem(REDIRECT_INTENT_KEY);
+    return val;
+  } catch {
+    return null;
+  }
+}
+
+export async function signInWithGoogleByRedirect(
+  intent: GoogleRedirectIntent = 'user'
+): Promise<void> {
+  setGoogleRedirectIntent(intent);
+  await signInWithRedirect(auth, googleProvider);
+}
+
+export async function signInWithGoogleSmart(
+  intent: GoogleRedirectIntent = 'user'
+): Promise<{ redirected: boolean; user?: User }> {
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    return { redirected: false, user: cred.user };
+  } catch (err: any) {
+    const code = err?.code || '';
+    const shouldFallbackToRedirect =
+      !isEmbeddedIframe() &&
+      (code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        code === 'auth/cancelled-popup-request' ||
+        (isMobileBrowser() && code === 'auth/internal-error'));
+
+    if (shouldFallbackToRedirect) {
+      setGoogleRedirectIntent(intent);
+      await signInWithRedirect(auth, googleProvider);
+      return { redirected: true };
+    }
+    throw err;
+  }
+}
+
+export async function consumeGoogleRedirectResult() {
+  return getRedirectResult(auth);
+}
 
 export enum OperationType {
   CREATE = 'create',

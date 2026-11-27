@@ -18,7 +18,11 @@ import {
   getSavedMyOrderNumbers,
   saveMyOrderNumber,
 } from '../services/api.js';
-import { auth } from '../firebase.js';
+import {
+  auth,
+  consumeGoogleRedirectResult,
+  consumeGoogleRedirectIntent,
+} from '../firebase.js';
 import {
   SEED_CATEGORIES,
   SEED_PRODUCTS,
@@ -95,6 +99,12 @@ interface StoreContextType {
   refreshCategories: () => Promise<void>;
   toastMessage: string | null;
   showToast: (msg: string) => void;
+  pendingAdminNavigate: boolean;
+  clearPendingAdminNavigate: () => void;
+  pendingAdminRedirectDenied: { email: string; uid: string } | null;
+  clearPendingAdminRedirectDenied: () => void;
+  authRedirectError: string | null;
+  clearAuthRedirectError: () => void;
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
@@ -151,6 +161,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [checkoutPayload, setCheckoutPayload] = useState<CheckoutPayload | null>(null);
   const [cartCoupon, setCartCoupon] = useState<{ code: string; discount: number } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pendingAdminNavigate, setPendingAdminNavigate] = useState(false);
+  const [pendingAdminRedirectDenied, setPendingAdminRedirectDenied] = useState<{
+    email: string;
+    uid: string;
+  } | null>(null);
+  const [authRedirectError, setAuthRedirectError] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const seededOnceRef = useRef(false);
 
@@ -238,6 +254,63 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       unsubFlashSale();
       unsubOffers();
       unsubSettings();
+    };
+  }, []);
+
+  // Complete any pending mobile Google redirect login
+  useEffect(() => {
+    let cancelled = false;
+    consumeGoogleRedirectResult()
+      .then(async (result) => {
+        if (cancelled || !result?.user) return;
+        const intent = consumeGoogleRedirectIntent();
+        const user = result.user;
+
+        if (intent === 'admin') {
+          const authorized = await checkIsFirebaseAdmin(
+            user.uid,
+            user.email,
+            user.emailVerified
+          );
+          if (cancelled) return;
+          if (authorized) {
+            setAdminUser({
+              uid: user.uid,
+              email: user.email || '',
+              role: 'Super Admin',
+              name: user.displayName || user.email?.split('@')[0] || 'Admin',
+              photoURL: user.photoURL || undefined,
+            });
+            setPendingAdminNavigate(true);
+            showToast(language === 'bn' ? 'স্বাগতম অ্যাডমিন!' : 'Welcome back, Admin!');
+          } else {
+            setPendingAdminRedirectDenied({
+              email: user.email || '',
+              uid: user.uid,
+            });
+          }
+        } else {
+          showToast(
+            language === 'bn'
+              ? 'গুগল দিয়ে লগইন সফল হয়েছে!'
+              : 'Logged in with Google!'
+          );
+        }
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        consumeGoogleRedirectIntent();
+        const code = err?.code || '';
+        const msg =
+          code === 'auth/unauthorized-domain'
+            ? `Domain "${window.location.hostname}" is not authorized in Firebase Console → Authentication → Settings → Authorized domains.`
+            : err?.message || 'Google redirect sign-in failed.';
+        setAuthRedirectError(msg);
+        showToast(msg);
+      });
+
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -510,6 +583,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         refreshCategories,
         toastMessage,
         showToast,
+        pendingAdminNavigate,
+        clearPendingAdminNavigate: () => setPendingAdminNavigate(false),
+        pendingAdminRedirectDenied,
+        clearPendingAdminRedirectDenied: () => setPendingAdminRedirectDenied(null),
+        authRedirectError,
+        clearAuthRedirectError: () => setAuthRedirectError(null),
       }}
     >
       {children}

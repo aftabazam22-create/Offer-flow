@@ -10,9 +10,14 @@ import {
   Trash2,
   Image as ImageIcon,
   Loader2,
+  UserPlus,
+  Users,
+  Copy,
+  Check,
 } from 'lucide-react';
-import { SiteSettings } from '../../types.js';
+import { SiteSettings, AdminRecord } from '../../types.js';
 import { api } from '../../services/api.js';
+import { ADMIN_UID, ADMIN_EMAIL } from '../../firebase.js';
 import { useStore } from '../../context/StoreContext.js';
 import { compressImageFile } from '../../utils/imageUtils.js';
 import firebaseConfig from '../../../firebase-applet-config.json';
@@ -39,12 +44,79 @@ export const AdminSettings: React.FC = () => {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Multi-admin management state
+  const [admins, setAdmins] = useState<AdminRecord[]>([]);
+  const [loadingAdmins, setLoadingAdmins] = useState(false);
+  const [newAdminUid, setNewAdminUid] = useState('');
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminName, setNewAdminName] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState<'Admin' | 'Super Admin'>('Admin');
+  const [addingAdmin, setAddingAdmin] = useState(false);
+  const [removingUid, setRemovingUid] = useState<string | null>(null);
+  const [copiedSelfUid, setCopiedSelfUid] = useState(false);
+
+  const loadAdmins = async () => {
+    setLoadingAdmins(true);
+    try {
+      const list = await api.getAdmins();
+      setAdmins(list);
+    } catch {
+      // Ignore if rules/auth not ready
+    } finally {
+      setLoadingAdmins(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAdmins();
+  }, []);
+
   useEffect(() => {
     setFormData(settings);
     setDhakaChargeText(String(settings.deliveryChargeInsideDhaka ?? 70));
     setOutsideChargeText(String(settings.deliveryChargeOutsideDhaka ?? 120));
     setFreeThresholdText(String(settings.freeDeliveryThreshold ?? 3000));
   }, [settings]);
+
+  const handleAddAdmin = async () => {
+    const cleanUid = newAdminUid.trim();
+    if (!cleanUid || !/^[a-zA-Z0-9_-]{4,128}$/.test(cleanUid)) {
+      showToast('Please paste a valid Firebase UID from the other phone.');
+      return;
+    }
+    const cleanName = newAdminName.trim() || newAdminEmail.trim().split('@')[0] || 'Store Admin';
+    setAddingAdmin(true);
+    try {
+      const created = await api.addAdmin({
+        uid: cleanUid,
+        email: newAdminEmail.trim(),
+        name: cleanName,
+        role: newAdminRole,
+      });
+      setAdmins((prev) => [...prev.filter((a) => a.uid !== created.uid), created]);
+      setNewAdminUid('');
+      setNewAdminEmail('');
+      setNewAdminName('');
+      showToast('Admin account authorized! That phone can now log in.');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to add authorized admin');
+    } finally {
+      setAddingAdmin(false);
+    }
+  };
+
+  const handleRemoveAdmin = async (uid: string) => {
+    setRemovingUid(uid);
+    try {
+      await api.removeAdmin(uid);
+      setAdmins((prev) => prev.filter((a) => a.uid !== uid));
+      showToast('Admin access removed');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to remove admin');
+    } finally {
+      setRemovingUid(null);
+    }
+  };
 
   const handleLogoFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -125,11 +197,170 @@ export const AdminSettings: React.FC = () => {
             <div>
               <h2 className="text-sm font-bold text-white">Cloud Firestore Database Connected</h2>
               <p className="text-[11px] text-slate-400">
-                Project: <span className="font-mono text-slate-200">{firebaseConfig.projectId}</span> • Admin UID:{' '}
+                Project: <span className="font-mono text-slate-200">{firebaseConfig.projectId}</span> • Your UID:{' '}
                 <span className="font-mono text-slate-200">{adminUser?.uid}</span>
               </p>
             </div>
           </div>
+          {adminUser?.uid && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(adminUser.uid);
+                  setCopiedSelfUid(true);
+                  showToast('Your Admin UID copied');
+                  setTimeout(() => setCopiedSelfUid(false), 2000);
+                } catch {}
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold self-start sm:self-auto transition-colors"
+            >
+              {copiedSelfUid ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedSelfUid ? 'UID Copied' : 'Copy My UID'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Multi-Phone / Multi-Gmail Authorized Admin Accounts */}
+      <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-xs space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <Users className="w-4 h-4 text-rose-600" />
+              <span>Authorized Admin Accounts (Multi-Phone Access)</span>
+            </h2>
+            <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+              Add another phone&apos;s Gmail account UID so it can sign in to this Admin Panel. On the other phone, sign in once inside Admin Login to copy its UID, then paste it here.
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          {/* Primary Built-in Owner */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-bold text-slate-900">Primary Store Owner</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black uppercase">
+                  Super Admin
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 truncate">
+                {ADMIN_EMAIL} • UID: <span className="font-mono">{ADMIN_UID}</span>
+              </p>
+            </div>
+            <span className="text-[10px] font-bold text-emerald-700 shrink-0">Always Active</span>
+          </div>
+
+          {loadingAdmins ? (
+            <div className="flex items-center gap-2 text-xs text-slate-400 py-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Loading authorized admins...</span>
+            </div>
+          ) : (
+            admins
+              .filter((a) => a.uid !== ADMIN_UID)
+              .map((adm) => (
+                <div
+                  key={adm.uid}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-slate-900">{adm.name}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">
+                        {adm.role}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {adm.email ? `${adm.email} • ` : ''}UID: <span className="font-mono">{adm.uid}</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={removingUid === adm.uid}
+                    onClick={() => handleRemoveAdmin(adm.uid)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-red-50 text-red-600 border border-slate-200 text-[11px] font-bold self-start sm:self-auto transition-colors disabled:opacity-50"
+                  >
+                    {removingUid === adm.uid ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3 h-3" />
+                    )}
+                    <span>Remove</span>
+                  </button>
+                </div>
+              ))
+          )}
+        </div>
+
+        {/* Add Secondary Phone / Gmail UID */}
+        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+          <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <UserPlus className="w-3.5 h-3.5 text-rose-600" />
+            <span>Authorize Another Phone&apos;s Account</span>
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Firebase Account UID *
+              </label>
+              <input
+                type="text"
+                value={newAdminUid}
+                onChange={(e) => setNewAdminUid(e.target.value)}
+                placeholder="Paste UID copied from other phone"
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-[11px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Gmail / Email (Reference)
+              </label>
+              <input
+                type="email"
+                value={newAdminEmail}
+                onChange={(e) => setNewAdminEmail(e.target.value)}
+                placeholder="otherphone@gmail.com"
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Admin Label / Name *
+              </label>
+              <input
+                type="text"
+                value={newAdminName}
+                onChange={(e) => setNewAdminName(e.target.value)}
+                placeholder="e.g. Second Phone"
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Role</label>
+              <select
+                value={newAdminRole}
+                onChange={(e) =>
+                  setNewAdminRole(e.target.value === 'Super Admin' ? 'Super Admin' : 'Admin')
+                }
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold"
+              >
+                <option value="Admin">Admin</option>
+                <option value="Super Admin">Super Admin</option>
+              </select>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={addingAdmin || !newAdminUid.trim()}
+            onClick={handleAddAdmin}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-rose-600 text-white text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            {addingAdmin ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
+            <span>{addingAdmin ? 'Authorizing...' : 'Authorize This Admin UID'}</span>
+          </button>
         </div>
       </div>
 

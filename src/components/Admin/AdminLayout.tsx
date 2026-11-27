@@ -15,12 +15,14 @@ import {
   Database,
   ArrowLeft,
   Flame,
+  Megaphone,
 } from 'lucide-react';
 import { AdminDashboard } from './AdminDashboard.js';
 import { AdminProducts } from './AdminProducts.js';
 import { AdminOrders } from './AdminOrders.js';
 import { AdminBanners } from './AdminBanners.js';
 import { AdminOffers } from './AdminOffers.js';
+import { AdminProductAds } from './AdminProductAds.js';
 import { AdminCategories } from './AdminCategories.js';
 import { AdminBlogs } from './AdminBlogs.js';
 import { AdminCoupons } from './AdminCoupons.js';
@@ -91,6 +93,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onNavigateStore, onBac
     },
     { id: 'categories', label: 'Departments & Categories', icon: Layers },
     { id: 'offers', label: 'Offer Campaigns', icon: Flame },
+    { id: 'product-ads', label: 'Product Ads', icon: Megaphone },
     { id: 'banners', label: 'Banners & Promotions', icon: Image },
     { id: 'coupons', label: 'Discount Coupons', icon: Tag },
     { id: 'blogs', label: 'Articles & Blogs', icon: BookOpen },
@@ -260,6 +263,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onNavigateStore, onBac
           {activeTab === 'products' && <AdminProducts />}
           {activeTab === 'orders' && <AdminOrders />}
           {activeTab === 'offers' && <AdminOffers />}
+          {activeTab === 'product-ads' && <AdminProductAds />}
           {activeTab === 'banners' && <AdminBanners />}
           {activeTab === 'categories' && <AdminCategories />}
           {activeTab === 'coupons' && <AdminCoupons />}

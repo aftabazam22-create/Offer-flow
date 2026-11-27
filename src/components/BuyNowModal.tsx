@@ -1,25 +1,27 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Phone,
   Truck,
   CheckCircle2,
   ShieldCheck,
+  ArrowLeft,
   ArrowRight,
   Minus,
   Plus,
   Mail,
   ShoppingBag,
-  Clock,
   Check,
   Package,
   Tag,
   MessageSquareText,
   Palette,
   AlertCircle,
+  Printer,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.js';
 import { api } from '../services/api.js';
+import { CartItem } from '../types.js';
 
 const BD_DISTRICTS = [
   'Dhaka',
@@ -52,8 +54,42 @@ const BD_DISTRICTS = [
   'Other 64 Districts',
 ];
 
+interface OrderCompleteSnapshot {
+  orderNumber: string;
+  orderDateStr: string;
+  customerName: string;
+  phone: string;
+  email?: string;
+  address: string;
+  customerNote?: string;
+  subtotal: number;
+  discount: number;
+  deliveryFee: number;
+  isFreeDelivery: boolean;
+  total: number;
+  items: {
+    name: string;
+    image: string;
+    quantity: number;
+    price: number;
+    selectedColor?: string;
+  }[];
+  waUrl?: string;
+}
+
 interface BuyNowModalProps {
   onNavigate?: (view: string, param?: string) => void;
+}
+
+function formatOrderTimestamp(date: Date): string {
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  const hrs24 = date.getHours();
+  const mins = String(date.getMinutes()).padStart(2, '0');
+  const ampm = hrs24 >= 12 ? 'PM' : 'AM';
+  const hrs12 = String(hrs24 % 12 || 12).padStart(2, '0');
+  return `${dd}-${mm}-${yyyy} ${hrs12}:${mins} ${ampm}`;
 }
 
 export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
@@ -73,6 +109,8 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
     showToast,
   } = useStore();
 
+  const overlayScrollRef = useRef<HTMLDivElement | null>(null);
+
   const [singleQuantity, setSingleQuantity] = useState(1);
   const [itemColors, setItemColors] = useState<Record<number, string>>({});
   const [customerName, setCustomerName] = useState('');
@@ -91,16 +129,17 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
   const [validatingCoupon, setValidatingCoupon] = useState(false);
 
   const [loading, setLoading] = useState(false);
-  const [orderCompleteData, setOrderCompleteData] = useState<{
-    orderNumber: string;
-    customerName: string;
-    phone: string;
-    email?: string;
-    total: number;
-    address: string;
-    customerNote?: string;
-    waUrl?: string;
-  } | null>(null);
+  const [orderCompleteData, setOrderCompleteData] = useState<OrderCompleteSnapshot | null>(null);
+
+  // Lock background page scroll while full-screen checkout is active
+  useEffect(() => {
+    if (!isBuyNowModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isBuyNowModalOpen]);
 
   useEffect(() => {
     if (isBuyNowModalOpen && checkoutPayload && checkoutPayload.items.length > 0) {
@@ -108,15 +147,14 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
       setOrderCompleteData(null);
       setCustomerNote('');
 
-      // Initialize per-item selected colors
       const initialColors: Record<number, string> = {};
       checkoutPayload.items.forEach((it, idx) => {
         initialColors[idx] =
-          it.selectedColor || (it.product.colors && it.product.colors.length > 0 ? it.product.colors[0] : '');
+          it.selectedColor ||
+          (it.product.colors && it.product.colors.length > 0 ? it.product.colors[0] : '');
       });
       setItemColors(initialColors);
 
-      // Initialize coupon if forwarded from CartDrawer
       if (checkoutPayload.couponCode) {
         setCouponInput(checkoutPayload.couponCode);
         setAppliedCouponCode(checkoutPayload.couponCode);
@@ -132,12 +170,9 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
         setCouponMessage(null);
       }
 
-      // Auto-fill from signed-in user's profile/auth when opening checkout
       if (firebaseUser || userProfile) {
         setCustomerName((prev) =>
-          prev.trim()
-            ? prev
-            : userProfile?.displayName || firebaseUser?.displayName || ''
+          prev.trim() ? prev : userProfile?.displayName || firebaseUser?.displayName || ''
         );
         setEmail((prev) =>
           prev.trim() ? prev : userProfile?.email || firebaseUser?.email || ''
@@ -149,17 +184,23 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
         setArea((prev) => (prev.trim() ? prev : userProfile?.area || ''));
         setAddress((prev) => (prev.trim() ? prev : userProfile?.address || ''));
       }
+
+      overlayScrollRef.current?.scrollTo({ top: 0 });
     }
   }, [checkoutPayload, isBuyNowModalOpen]);
 
-  if (!isBuyNowModalOpen || !checkoutPayload || checkoutPayload.items.length === 0) {
+  if (
+    !isBuyNowModalOpen ||
+    (!orderCompleteData && (!checkoutPayload || checkoutPayload.items.length === 0))
+  ) {
     return null;
   }
 
-  const isSingleBuyNow = !checkoutPayload.fromCart && checkoutPayload.items.length === 1;
+  const activeItems: CartItem[] = checkoutPayload?.items || [];
+  const isSingleBuyNow = !checkoutPayload?.fromCart && activeItems.length === 1;
   const orderItems = isSingleBuyNow
-    ? [{ ...checkoutPayload.items[0], quantity: singleQuantity }]
-    : checkoutPayload.items;
+    ? [{ ...activeItems[0], quantity: singleQuantity }]
+    : activeItems;
 
   const subtotal = orderItems.reduce(
     (sum, item) => sum + item.product.discountPrice * item.quantity,
@@ -171,21 +212,20 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
       ? settings?.deliveryChargeInsideDhaka ?? 70
       : settings?.deliveryChargeOutsideDhaka ?? 120;
   const isFreeDelivery = Boolean(
-    settings?.freeDeliveryEnabled &&
-      subtotal >= (settings?.freeDeliveryThreshold ?? 0)
+    settings?.freeDeliveryEnabled && subtotal >= (settings?.freeDeliveryThreshold ?? 0)
   );
   const finalDeliveryCharge = isFreeDelivery ? 0 : deliveryCharge;
   const grandTotal = Math.max(0, subtotal - discount + finalDeliveryCharge);
   const totalQty = orderItems.reduce((sum, i) => sum + i.quantity, 0);
 
   const handleQuantityChange = async (delta: number) => {
-    if (!isSingleBuyNow) return;
-    const maxStock = checkoutPayload.items[0].product.stock;
+    if (!isSingleBuyNow || !activeItems[0]) return;
+    const maxStock = activeItems[0].product.stock;
     const newQ = singleQuantity + delta;
     if (newQ >= 1 && newQ <= maxStock) {
       setSingleQuantity(newQ);
       if (appliedCouponCode) {
-        const nextSub = checkoutPayload.items[0].product.discountPrice * newQ;
+        const nextSub = activeItems[0].product.discountPrice * newQ;
         try {
           const res = await api.validateCoupon(appliedCouponCode, nextSub);
           if (res.valid) {
@@ -212,7 +252,7 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
         setCouponDiscount(res.discount);
         setAppliedCouponCode(code);
         setCouponInput(code);
-        if (checkoutPayload.fromCart) {
+        if (checkoutPayload?.fromCart) {
           setCartCoupon({ code, discount: res.discount });
         }
         setCouponMessage({ text: res.message, isError: false });
@@ -220,7 +260,7 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
       } else {
         setCouponDiscount(0);
         setAppliedCouponCode(null);
-        if (checkoutPayload.fromCart) {
+        if (checkoutPayload?.fromCart) {
           setCartCoupon(null);
         }
         setCouponMessage({ text: res.message, isError: true });
@@ -240,7 +280,7 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
     setCouponDiscount(0);
     setCouponInput('');
     setCouponMessage(null);
-    if (checkoutPayload.fromCart) {
+    if (checkoutPayload?.fromCart) {
       setCartCoupon(null);
     }
     showToast(t('Coupon cancelled', 'কুপন বাতিল করা হয়েছে'));
@@ -281,6 +321,13 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
       : `88${targetWhatsAppNumber}`;
 
     const cleanNote = customerNote.trim();
+    const itemsSnapshot = orderItems.map((it, idx) => ({
+      name: it.product.name,
+      image: it.product.images[0] || '',
+      quantity: it.quantity,
+      price: it.product.discountPrice,
+      selectedColor: (itemColors[idx] ?? it.selectedColor ?? '').trim() || undefined,
+    }));
 
     try {
       const order = await api.createOrder({
@@ -313,7 +360,7 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
       });
 
       addMyOrderNumber(order.orderNumber);
-      if (checkoutPayload.fromCart) {
+      if (checkoutPayload?.fromCart) {
         clearCart();
       }
 
@@ -329,21 +376,28 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
       }
 
       const optionalWaMsg = encodeURIComponent(
-        `Hello Offer Flow, I placed order ${order.orderNumber} for ${grandTotal} BDT. Name: ${customerName.trim()}`
+        `Hello ${settings?.websiteName || 'Offer Flow'}, I placed order ${order.orderNumber} for ${grandTotal} BDT. Name: ${customerName.trim()}`
       );
       const waUrl = `https://wa.me/${cleanNumber}?text=${optionalWaMsg}`;
 
       setOrderCompleteData({
         orderNumber: order.orderNumber,
+        orderDateStr: formatOrderTimestamp(new Date()),
         customerName: customerName.trim(),
         phone: phone.trim(),
         email: email.trim() || undefined,
-        total: grandTotal,
         address: fullAddress,
         customerNote: cleanNote || undefined,
+        subtotal,
+        discount,
+        deliveryFee: finalDeliveryCharge,
+        isFreeDelivery,
+        total: grandTotal,
+        items: itemsSnapshot,
         waUrl,
       });
 
+      overlayScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       showToast(t('Order placed successfully!', 'অর্ডার সফলভাবে গ্রহণ করা হয়েছে!'));
     } catch (err) {
       console.error('Order creation error', err);
@@ -358,146 +412,471 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
     }
   };
 
+  // =========================================================================
+  // FULL-SCREEN THANK YOU / ORDER SUMMARY PAGE (matches clean receipt layout)
+  // =========================================================================
+  if (orderCompleteData) {
+    return (
+      <div
+        ref={overlayScrollRef}
+        className="fixed inset-0 z-50 overflow-y-auto bg-white text-slate-800 animate-in fade-in duration-200"
+      >
+        {/* Minimal Full-Screen Top Bar */}
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-slate-200 print:hidden">
+          <div className="max-w-5xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => setIsBuyNowModalOpen(false)}
+              className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 hover:text-rose-600 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{t('Back to Store', 'স্টোরে ফিরে যান')}</span>
+            </button>
+
+            <span className="text-sm sm:text-base font-bold text-slate-900 truncate">
+              {settings?.websiteName || 'Offer Flow'}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{t('Print Receipt', 'প্রিন্ট')}</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="max-w-4xl mx-auto px-4 sm:px-8 py-10 sm:py-14">
+          {/* Centered Thank You Hero */}
+          <div className="text-center space-y-2.5 pb-10">
+            <div className="flex justify-center mb-3">
+              <CheckCircle2 className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-600 stroke-[1.75]" />
+            </div>
+            <h1 className="text-2xl sm:text-4xl font-bold text-slate-900 tracking-tight">
+              {t('Thank You for Your Order!', 'আপনার অর্ডারের জন্য ধন্যবাদ!')}
+            </h1>
+            <p className="text-base sm:text-xl font-bold text-slate-800">
+              {t('Order Code:', 'অর্ডার কোড:')}{' '}
+              <span className="text-emerald-600 font-bold tabular-nums">
+                {orderCompleteData.orderNumber}
+              </span>
+            </p>
+            <p className="text-xs sm:text-sm italic text-slate-500">
+              {orderCompleteData.email
+                ? t(
+                    `A copy of your order summary has been saved for ${orderCompleteData.email}`,
+                    `আপনার অর্ডারের বিবরণ (${orderCompleteData.email}) সংরক্ষণ করা হয়েছে`
+                  )
+                : t(
+                    `A copy of your order summary has been saved for +88${orderCompleteData.phone}`,
+                    `আপনার অর্ডারের বিবরণ (+88${orderCompleteData.phone}) সংরক্ষণ করা হয়েছে`
+                  )}
+            </p>
+          </div>
+
+          {/* Order Summary Header */}
+          <section className="space-y-4">
+            <h2 className="text-lg sm:text-xl font-semibold text-slate-900 pb-3 border-b border-slate-200">
+              {t('Order Summary', 'অর্ডার সামারি')}
+            </h2>
+
+            {/* Two-Column Structured Key/Value Table */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12">
+              {/* Left Column */}
+              <div className="divide-y divide-slate-100">
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-5 font-semibold text-slate-700">
+                    {t('Order Code:', 'অর্ডার কোড:')}
+                  </span>
+                  <span className="col-span-7 text-slate-700 tabular-nums font-medium">
+                    {orderCompleteData.orderNumber}
+                  </span>
+                </div>
+
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-5 font-semibold text-slate-700">
+                    {t('Name:', 'নাম:')}
+                  </span>
+                  <span className="col-span-7 text-slate-700">
+                    {orderCompleteData.customerName}
+                  </span>
+                </div>
+
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-5 font-semibold text-slate-700">
+                    {t('Phone:', 'মোবাইল:')}
+                  </span>
+                  <span className="col-span-7 text-slate-700 tabular-nums">
+                    +88{orderCompleteData.phone.replace(/^\+?88/, '')}
+                  </span>
+                </div>
+
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-5 font-semibold text-slate-700">
+                    {t('Email:', 'ইমেইল:')}
+                  </span>
+                  <span className="col-span-7 text-slate-700 break-all">
+                    {orderCompleteData.email || '—'}
+                  </span>
+                </div>
+
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-5 font-semibold text-slate-700">
+                    {t('Shipping address:', 'ডেলিভারি ঠিকানা:')}
+                  </span>
+                  <div className="col-span-7 text-slate-700 leading-relaxed space-y-1">
+                    <p>{orderCompleteData.address}</p>
+                    {orderCompleteData.customerNote && (
+                      <p className="text-xs text-slate-500">
+                        {t('Note:', 'নোট:')} {orderCompleteData.customerNote}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column */}
+              <div className="divide-y divide-slate-100 border-t md:border-t-0 border-slate-100">
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-6 font-semibold text-slate-700">
+                    {t('Order Date:', 'অর্ডারের তারিখ:')}
+                  </span>
+                  <span className="col-span-6 text-slate-700 tabular-nums">
+                    {orderCompleteData.orderDateStr}
+                  </span>
+                </div>
+
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-6 font-semibold text-slate-700">
+                    {t('Order status:', 'অর্ডার স্ট্যাটাস:')}
+                  </span>
+                  <span className="col-span-6 text-slate-800 font-medium">
+                    {t('Pending', 'পেন্ডিং')}
+                  </span>
+                </div>
+
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-6 font-semibold text-slate-700">
+                    {t('Total order amount:', 'মোট অর্ডার মূল্য:')}
+                  </span>
+                  <span className="col-span-6 text-slate-900 font-bold tabular-nums">
+                    {formatPrice(orderCompleteData.total)}
+                  </span>
+                </div>
+
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-6 font-semibold text-slate-700">
+                    {t('Shipping:', 'ডেলিভারি:')}
+                  </span>
+                  <span className="col-span-6 text-slate-700 tabular-nums">
+                    {orderCompleteData.isFreeDelivery
+                      ? t('Free shipping', 'ফ্রি ডেলিভারি')
+                      : `${t('Flat shipping rate', 'ফ্ল্যাট শিপিং রেট')} (${formatPrice(
+                          orderCompleteData.deliveryFee
+                        )})`}
+                  </span>
+                </div>
+
+                <div className="py-3.5 grid grid-cols-12 gap-3 text-xs sm:text-sm">
+                  <span className="col-span-6 font-semibold text-slate-700">
+                    {t('Payment Method:', 'পেমেন্ট পদ্ধতি:')}
+                  </span>
+                  <span className="col-span-6 text-slate-700">
+                    {t('Cash on delivery', 'ক্যাশ অন ডেলিভারি')}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Ordered Items Table */}
+          <section className="mt-10 pt-6 border-t border-slate-200 space-y-4">
+            <h3 className="text-sm sm:text-base font-semibold text-slate-900">
+              {t('Ordered Items', 'অর্ডারকৃত পণ্যসমূহ')} ({orderCompleteData.items.length})
+            </h3>
+
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+              {orderCompleteData.items.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-4 p-3.5 sm:px-5 bg-white"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    {item.image && (
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {t('Qty:', 'পরিমাণ:')} {item.quantity}
+                        {item.selectedColor ? ` · ${item.selectedColor}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums shrink-0">
+                    {formatPrice(item.price * item.quantity)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {orderCompleteData.discount > 0 && (
+              <div className="flex justify-end text-xs sm:text-sm text-emerald-700 font-medium gap-4">
+                <span>{t('Coupon Discount:', 'কুপন ছাড়:')}</span>
+                <span className="tabular-nums">-{formatPrice(orderCompleteData.discount)}</span>
+              </div>
+            )}
+          </section>
+
+          {/* Action Buttons */}
+          <div className="mt-10 pt-6 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3 print:hidden">
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsBuyNowModalOpen(false);
+                  onNavigate('orders');
+                }}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors shadow-sm"
+              >
+                <Package className="w-4 h-4" />
+                <span>{t('Track My Order Status', 'অর্ডারের স্ট্যাটাস দেখুন')}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsBuyNowModalOpen(false)}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors"
+            >
+              <span>{t('Continue Shopping', 'আরও কেনাকাটা করুন')}</span>
+            </button>
+
+            {orderCompleteData.waUrl && (
+              <a
+                href={orderCompleteData.waUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold transition-colors"
+              >
+                <Phone className="w-4 h-4" />
+                <span>{t('WhatsApp Helpline', 'হোয়াটসঅ্যাপ সাপোর্ট')}</span>
+              </a>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // FULL-SCREEN CHECKOUT PAGE (Replaces compact half-screen modal)
+  // =========================================================================
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100 my-4">
-        {/* Modal Header */}
-        <div className="px-5 py-4 bg-gradient-to-r from-slate-900 via-slate-800 to-rose-950 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold">
+    <div
+      ref={overlayScrollRef}
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-50 text-slate-800 animate-in fade-in duration-200"
+    >
+      {/* Full-Width Sticky Checkout Header */}
+      <header className="sticky top-0 z-20 bg-white border-b border-slate-200 shadow-2xs">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => setIsBuyNowModalOpen(false)}
+            className="inline-flex items-center gap-2 px-3 py-2 -ml-2 rounded-xl text-xs sm:text-sm font-bold text-slate-700 hover:text-rose-600 hover:bg-slate-100 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t('Back', 'পেছনে যান')}</span>
+          </button>
+
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
               <ShoppingBag className="w-4 h-4" />
             </span>
-            <div>
-              <h2 className="text-sm font-bold text-white">
-                {t('Order Checkout (Cash on Delivery)', 'অর্ডার সম্পন্ন করুন (ক্যাশ অন ডেলিভারি)')}
-              </h2>
-              <p className="text-[11px] text-slate-400">
-                {t(
-                  'Pay after receiving product • Helpline: 01745329020',
-                  'পণ্য হাতে পেয়ে মূল্য পরিশোধ • হেল্পলাইন: ০১৭৪৫৩২৯০২০'
-                )}
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                {t('Order Checkout', 'অর্ডার চেকআউট')}
+              </h1>
+              <p className="text-[11px] text-slate-500 hidden sm:block">
+                {settings?.websiteName || 'Offer Flow'} ·{' '}
+                {t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি')}
               </p>
             </div>
           </div>
+
           <button
+            type="button"
             onClick={() => setIsBuyNowModalOpen(false)}
-            className="p-1.5 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            aria-label="Close checkout"
+            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
+      </header>
 
-        {orderCompleteData ? (
-          // Confirmation Screen
-          <div className="p-6 text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
-              <CheckCircle2 className="w-10 h-10" />
-            </div>
-            <div>
-              <span className="inline-block px-3 py-1 bg-amber-50 text-amber-700 font-black text-xs rounded-full border border-amber-200 mb-2">
-                {t('Order Placed • Pending Confirmation', 'অর্ডার জমা হয়েছে • কনফার্মেশনের অপেক্ষায়')}
-              </span>
-              <h3 className="text-lg font-black text-slate-900">
-                {t('Thank you for your order!', 'ধন্যবাদ! আপনার অর্ডারটি গ্রহণ করা হয়েছে')}
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                {t('Order ID:', 'অর্ডার আইডি:')}{' '}
-                <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md">
-                  {orderCompleteData.orderNumber}
-                </span>
+      {/* Main Full-Screen Checkout Form */}
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+        <form
+          onSubmit={handleDirectOrder}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start"
+        >
+          {/* Left Column: Customer & Delivery Details */}
+          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-8 space-y-5">
+            <div className="pb-4 border-b border-slate-100">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                {t('Shipping & Contact Details', 'ডেলিভারি ও যোগাযোগের তথ্য')}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {t(
+                  'Fill in your address carefully so our courier reaches you on time.',
+                  'সঠিক ঠিকানা দিন যাতে কুরিয়ার সময়মতো আপনার কাছে পণ্য পৌঁছে দিতে পারে।'
+                )}
               </p>
             </div>
 
-            <div className="bg-slate-50 p-4 rounded-2xl text-left border border-slate-200/60 text-xs space-y-2.5">
-              <div className="flex justify-between">
-                <span className="text-slate-500">{t('Customer Name:', 'গ্রাহকের নাম:')}</span>
-                <span className="font-bold text-slate-800">{orderCompleteData.customerName}</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {t('Your Full Name *', 'আপনার পুরো নাম *')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder={t('e.g. Tanvir Hossain', 'যেমন: তানভীর হোসেন')}
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                />
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">{t('Phone Number:', 'মোবাইল:')}</span>
-                <span className="font-mono font-bold text-slate-800">{orderCompleteData.phone}</span>
-              </div>
-              {orderCompleteData.email && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">{t('Email Address:', 'ইমেইল:')}</span>
-                  <span className="font-medium text-slate-800">{orderCompleteData.email}</span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-slate-500">{t('Delivery Address:', 'ডেলিভারি ঠিকানা:')}</span>
-                <span className="font-medium text-slate-800 text-right max-w-[220px]">
-                  {orderCompleteData.address}
-                </span>
-              </div>
-              {orderCompleteData.customerNote && (
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">{t('Your Note:', 'আপনার নোট:')}</span>
-                  <span className="font-medium text-slate-800 text-right max-w-[220px]">
-                    {orderCompleteData.customerNote}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {t('Mobile Number *', 'মোবাইল নম্বর *')}
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                    +880
                   </span>
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, ''))}
+                    placeholder="017XXXXXXXX"
+                    maxLength={11}
+                    className="w-full pl-14 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono"
+                  />
                 </div>
-              )}
-              <div className="pt-2 border-t border-slate-200 flex justify-between items-center">
-                <span className="text-slate-500 font-bold">
-                  {t('Total Payable (COD):', 'মোট প্রদেয় (ক্যাশ অন ডেলিভারি):')}
-                </span>
-                <span className="font-extrabold text-rose-600 text-base">
-                  {formatPrice(orderCompleteData.total)}
-                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {t('Email Address (Optional)', 'ইমেইল অ্যাড্রেস (অপশনাল)')}
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={t('e.g. name@gmail.com', 'যেমন: name@gmail.com')}
+                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {t('District *', 'জেলা *')}
+                </label>
+                <select
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                  className="w-full px-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                >
+                  {BD_DISTRICTS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {t('Area / Thana', 'এলাকা / থানা')}
+                </label>
+                <input
+                  type="text"
+                  value={area}
+                  onChange={(e) => setArea(e.target.value)}
+                  placeholder={t('e.g. Dhanmondi, GEC', 'যেমন: ধানমন্ডি, বাড্ডা')}
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {t('Full Delivery Address *', 'সম্পূর্ণ ডেলিভারি ঠিকানা *')}
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder={t(
+                    'House, Road, Block, Village, Landmark...',
+                    'বাড়ি নং, রোড নং, গ্রাম/এলাকা, ল্যান্ডমার্ক...'
+                  )}
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                  <MessageSquareText className="w-3.5 h-3.5 text-rose-500" />
+                  <span>
+                    {t('Order Note / Instructions (Optional)', 'অর্ডার নোট / বিশেষ নির্দেশনা (অপশনাল)')}
+                  </span>
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={customerNote}
+                  onChange={(e) => setCustomerNote(e.target.value)}
+                  placeholder={t(
+                    'Any color/size note, delivery instructions, or special message...',
+                    'রঙ/সাইজ বা ডেলিভারির সময় সম্পর্কে কোনো নোট থাকলে লিখুন...'
+                  )}
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                />
               </div>
             </div>
+          </div>
 
-            <div className="p-3 bg-amber-50 rounded-xl border border-amber-200/70 text-[11px] text-amber-800 flex items-start gap-2 text-left">
-              <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <span>
-                {t(
-                  'You can check anytime in "My Orders" whether your order has been confirmed, packed, or shipped.',
-                  'আপনার অর্ডারটি কনফার্ম হয়েছে কিনা তা "আমার অর্ডার" পেজে যেকোনো সময় লাইভ দেখতে পারবেন।'
-                )}
+          {/* Right Column: Ordered Products, Coupon, Pricing Summary & Place Order CTA */}
+          <div className="lg:col-span-5 lg:sticky lg:top-24 bg-white rounded-2xl border border-slate-200 p-5 sm:p-7 space-y-5">
+            <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                {t('Your Order', 'আপনার অর্ডার')}
+              </h2>
+              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                {totalQty} {t('items', 'টি পণ্য')}
               </span>
             </div>
 
-            <div className="flex flex-col gap-2">
-              {onNavigate && (
-                <button
-                  onClick={() => {
-                    setIsBuyNowModalOpen(false);
-                    onNavigate('orders');
-                  }}
-                  className="w-full py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2"
-                >
-                  <Package className="w-4 h-4" />
-                  <span>{t('Track My Order Confirmation Status', 'আমার অর্ডার ও কনফার্মেশন স্ট্যাটাস দেখুন')}</span>
-                </button>
-              )}
-
-              {orderCompleteData.waUrl && (
-                <a
-                  href={orderCompleteData.waUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 text-xs text-emerald-600 hover:text-emerald-700 font-bold hover:underline py-1"
-                >
-                  <Phone className="w-3.5 h-3.5" />
-                  <span>
-                    {t('Need fast help? Chat on WhatsApp (01745329020)', 'জরুরি প্রয়োজনে হোয়াটসঅ্যাপে যোগাযোগ করুন')}
-                  </span>
-                </a>
-              )}
-
-              <button
-                onClick={() => setIsBuyNowModalOpen(false)}
-                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold transition-all shadow-sm"
-              >
-                {t('Back to Shopping', 'শপিং চালিয়ে যান')}
-              </button>
-            </div>
-          </div>
-        ) : (
-          // Order Form
-          <form onSubmit={handleDirectOrder} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-            {/* Items Summary + Per-Item Color Selector */}
-            <div className="space-y-2.5">
+            {/* Items List & Color Selectors */}
+            <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
               {orderItems.map((it, idx) => {
                 const productColors =
                   it.product.colors && it.product.colors.length > 0 ? it.product.colors : [];
@@ -508,68 +887,69 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
                 return (
                   <div
                     key={`${it.product.id}-${idx}`}
-                    className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-2.5"
+                    className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/70 space-y-2.5"
                   >
                     <div className="flex items-center gap-3">
                       <img
                         src={it.product.images[0]}
                         alt={it.product.name}
-                        className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0"
+                        referrerPolicy="no-referrer"
+                        className="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0"
                       />
                       <div className="flex-1 min-w-0">
-                        <h4 className="text-xs font-bold text-slate-800 line-clamp-1">
+                        <h4 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-1">
                           {it.product.name}
                         </h4>
                         <div className="flex items-center gap-2 mt-1">
-                          <span className="text-sm font-extrabold text-rose-600">
+                          <span className="text-sm font-extrabold text-rose-600 tabular-nums">
                             {formatPrice(it.product.discountPrice)}
                           </span>
                           {it.product.price > it.product.discountPrice && (
-                            <span className="text-xs text-slate-400 line-through">
+                            <span className="text-xs text-slate-400 line-through tabular-nums">
                               {formatPrice(it.product.price)}
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-slate-500">
-                          SKU: {it.product.sku} • Qty: {it.quantity}
-                          {activeColor ? ` • ${activeColor}` : ''}
+                        <span className="text-[11px] text-slate-500">
+                          SKU: {it.product.sku} · Qty: {it.quantity}
+                          {activeColor ? ` · ${activeColor}` : ''}
                         </span>
                       </div>
 
                       {isSingleBuyNow && (
-                        <div className="flex items-center border border-slate-200 rounded-xl bg-white p-1">
+                        <div className="flex items-center border border-slate-200 rounded-xl bg-white p-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => handleQuantityChange(-1)}
                             disabled={singleQuantity <= 1}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-40"
                           >
-                            <Minus className="w-3 h-3" />
+                            <Minus className="w-3.5 h-3.5" />
                           </button>
-                          <span className="w-8 text-center text-xs font-bold text-slate-800">
+                          <span className="w-8 text-center text-xs font-bold text-slate-900 tabular-nums">
                             {singleQuantity}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleQuantityChange(1)}
                             disabled={singleQuantity >= it.product.stock}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-40"
                           >
-                            <Plus className="w-3 h-3" />
+                            <Plus className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       )}
                     </div>
 
                     {/* Color Selection Row */}
-                    <div className="pt-2 border-t border-slate-200/60 space-y-1.5">
+                    <div className="pt-2.5 border-t border-slate-200/70 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-bold text-slate-700 inline-flex items-center gap-1">
                           <Palette className="w-3 h-3 text-rose-500" />
                           <span>
                             {productColors.length > 0
                               ? t('Select Color:', 'রঙ নির্বাচন করুন:')
-                              : t('Select / Type Color (Optional):', 'রঙ নির্বাচন করুন (অপশনাল):')}
+                              : t('Color (Optional):', 'রঙ (অপশনাল):')}
                           </span>
                         </span>
                         {activeColor && (
@@ -592,7 +972,7 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
                               }
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
                                 isSelected
-                                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                  ? 'bg-slate-900 text-white border-slate-900'
                                   : 'bg-white text-slate-700 border-slate-200 hover:border-rose-400'
                               }`}
                             >
@@ -609,7 +989,7 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
                               setItemColors((prev) => ({ ...prev, [idx]: e.target.value }))
                             }
                             placeholder={t('Custom color...', 'নিজে রঙ লিখুন...')}
-                            className="flex-1 min-w-[110px] px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-800 focus:outline-hidden focus:border-rose-500"
+                            className="flex-1 min-w-[100px] px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-800 focus:outline-hidden focus:border-rose-500"
                           />
                         )}
                       </div>
@@ -619,217 +999,96 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
               })}
             </div>
 
-            {/* Input Fields */}
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Your Full Name *', 'আপনার পুরো নাম *')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder={t('e.g. Tanvir Hossain', 'যেমন: তানভীর হোসেন')}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Mobile Number (For Courier Contact) *', 'মোবাইল নম্বর (কুরিয়ার যোগাযোগের জন্য) *')}
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                    +880
-                  </span>
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, ''))}
-                    placeholder="017XXXXXXXX"
-                    maxLength={11}
-                    className="w-full pl-16 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
-                  <span>{t('Email Address (Optional)', 'ইমেইল অ্যাড্রেস (অপশনাল)')}</span>
-                  <span className="text-[10px] text-slate-400 font-normal">
-                    {t('For order receipts', 'ইনভয়েস পাওয়ার জন্য')}
-                  </span>
-                </label>
-                <div className="relative">
-                  <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder={t('e.g. name@gmail.com', 'যেমন: name@gmail.com')}
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t('District *', 'জেলা *')}
-                  </label>
-                  <select
-                    value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                  >
-                    {BD_DISTRICTS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t('Area / Thana', 'এলাকা / থানা')}
-                  </label>
+            {/* Coupon Code Box */}
+            <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/70 space-y-2">
+              <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-rose-500" />
+                <span>{t('Have a Coupon Code?', 'কুপন কোড আছে? (অপশনাল)')}</span>
+              </label>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
                   <input
                     type="text"
-                    value={area}
-                    onChange={(e) => setArea(e.target.value)}
-                    placeholder={t('e.g. Dhanmondi, GEC', 'যেমন: ধানমন্ডি, বাড্ডা')}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Full Delivery Address *', 'সম্পূর্ণ ডেলিভারি ঠিকানা *')}
-                </label>
-                <textarea
-                  required
-                  rows={2}
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder={t(
-                    'House, Road, Block, Village, Landmark...',
-                    'বাড়ি নং, রোড নং, এলাকা, ল্যান্ডমার্ক...'
-                  )}
-                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                />
-              </div>
-
-              {/* Coupon Code Box */}
-              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/70 space-y-2">
-                <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-rose-500" />
-                  <span>{t('Have a Coupon Code?', 'কুপন কোড আছে? (অপশনাল)')}</span>
-                </label>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <input
-                      type="text"
-                      value={couponInput}
-                      onChange={(e) => setCouponInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleApplyCoupon();
-                        }
-                      }}
-                      placeholder={t('Enter coupon (e.g. OFFERFLOW10)', 'কুপন কোড লিখুন (যেমন: OFFERFLOW10)')}
-                      className="w-full pl-3 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs uppercase text-slate-800 focus:outline-hidden focus:border-rose-500"
-                    />
-                    {(couponInput || appliedCouponCode) && (
-                      <button
-                        type="button"
-                        onClick={handleRemoveCoupon}
-                        title={t('Cancel Coupon', 'কুপন বাতিল করুন')}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleApplyCoupon();
+                      }
+                    }}
+                    placeholder={t(
+                      'Enter coupon (e.g. OFFERFLOW10)',
+                      'কুপন কোড লিখুন (যেমন: OFFERFLOW10)'
                     )}
-                  </div>
-                  {appliedCouponCode && couponInput.trim().toUpperCase() === appliedCouponCode ? (
+                    className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-xl text-xs uppercase text-slate-800 focus:outline-hidden focus:border-rose-500"
+                  />
+                  {(couponInput || appliedCouponCode) && (
                     <button
                       type="button"
                       onClick={handleRemoveCoupon}
-                      className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-colors shrink-0"
+                      title={t('Cancel Coupon', 'কুপন বাতিল করুন')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                     >
-                      {t('Cancel', 'বাতিল')}
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleApplyCoupon}
-                        disabled={validatingCoupon || !couponInput.trim()}
-                        className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold disabled:opacity-50 shrink-0"
-                      >
-                        {validatingCoupon ? '...' : t('Apply', 'প্রয়োগ')}
-                      </button>
-                      {appliedCouponCode && (
-                        <button
-                          type="button"
-                          onClick={handleRemoveCoupon}
-                          className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-colors shrink-0"
-                        >
-                          {t('Cancel', 'বাতিল')}
-                        </button>
-                      )}
-                    </>
                   )}
                 </div>
-                {couponMessage && (
-                  <div
-                    className={`text-[11px] font-medium flex items-center gap-1.5 ${
-                      couponMessage.isError ? 'text-red-600' : 'text-emerald-600'
-                    }`}
+                {appliedCouponCode && couponInput.trim().toUpperCase() === appliedCouponCode ? (
+                  <button
+                    type="button"
+                    onClick={handleRemoveCoupon}
+                    className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-colors shrink-0"
                   >
-                    {couponMessage.isError ? (
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    {t('Cancel', 'বাতিল')}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleApplyCoupon}
+                      disabled={validatingCoupon || !couponInput.trim()}
+                      className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold disabled:opacity-50 shrink-0"
+                    >
+                      {validatingCoupon ? '...' : t('Apply', 'প্রয়োগ')}
+                    </button>
+                    {appliedCouponCode && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveCoupon}
+                        className="px-3 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-colors shrink-0"
+                      >
+                        {t('Cancel', 'বাতিল')}
+                      </button>
                     )}
-                    <span>{couponMessage.text}</span>
-                  </div>
+                  </>
                 )}
               </div>
-
-              {/* Customer Order Note (Bottom of Form) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5">
-                    <MessageSquareText className="w-3.5 h-3.5 text-rose-500" />
-                    <span>{t('Order Note / Instructions (Optional)', 'অর্ডার নোট / বিশেষ কিছু লিখুন (অপশনাল)')}</span>
-                  </span>
-                </label>
-                <textarea
-                  rows={2}
-                  maxLength={500}
-                  value={customerNote}
-                  onChange={(e) => setCustomerNote(e.target.value)}
-                  placeholder={t(
-                    'Any color/size note, delivery instructions, or special message...',
-                    'রঙ/সাইজ, ডেলিভারির সময় বা অন্য কোনো বিশেষ নোট বা সমস্যা থাকলে এখানে লিখুন...'
+              {couponMessage && (
+                <div
+                  className={`text-[11px] font-medium flex items-center gap-1.5 ${
+                    couponMessage.isError ? 'text-red-600' : 'text-emerald-600'
+                  }`}
+                >
+                  {couponMessage.isError ? (
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   )}
-                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                />
-              </div>
+                  <span>{couponMessage.text}</span>
+                </div>
+              )}
             </div>
 
             {/* Pricing Breakdown */}
-            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/60 space-y-1.5 text-xs">
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/70 space-y-2 text-xs sm:text-sm">
               <div className="flex justify-between text-slate-600">
                 <span>
                   {t('Subtotal', 'সাবটোটাল')} ({totalQty} {t('items', 'টি পণ্য')}):
                 </span>
-                <span className="font-semibold text-slate-800">{formatPrice(subtotal)}</span>
+                <span className="font-semibold text-slate-900 tabular-nums">
+                  {formatPrice(subtotal)}
+                </span>
               </div>
               {discount > 0 && (
                 <div className="flex justify-between items-center text-emerald-600 font-medium">
@@ -842,33 +1101,32 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
                       type="button"
                       onClick={handleRemoveCoupon}
                       className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-600 hover:bg-rose-100 text-[10px] font-bold transition-colors"
-                      title={t('Cancel coupon', 'কুপন বাতিল করুন')}
                     >
                       <X className="w-2.5 h-2.5" />
                       <span>{t('Cancel', 'বাতিল')}</span>
                     </button>
                   </span>
-                  <span>-{formatPrice(discount)}</span>
+                  <span className="tabular-nums">-{formatPrice(discount)}</span>
                 </div>
               )}
               <div className="flex justify-between text-slate-600">
-                <span className="flex items-center gap-1">
-                  <Truck className="w-3 h-3 text-slate-400" />
-                  {t('Delivery Fee', 'ডেলিভারি চার্জ')} ({district}):
+                <span className="flex items-center gap-1.5">
+                  <Truck className="w-3.5 h-3.5 text-slate-400" />
+                  <span>
+                    {t('Delivery Fee', 'ডেলিভারি চার্জ')} ({district}):
+                  </span>
                 </span>
                 {isFreeDelivery ? (
                   <span className="font-bold text-emerald-600">{t('FREE', 'ফ্রি')}</span>
                 ) : (
-                  <span className="font-semibold text-slate-800">
+                  <span className="font-semibold text-slate-900 tabular-nums">
                     {formatPrice(finalDeliveryCharge)}
                   </span>
                 )}
               </div>
-              <div className="pt-2 border-t border-slate-200 flex justify-between items-baseline font-bold text-slate-900">
-                <span className="text-xs">
-                  {t('Total Payable (Cash on Delivery):', 'মোট প্রদেয় (ক্যাশ অন ডেলিভারি):')}
-                </span>
-                <span className="text-base text-rose-600 font-extrabold">
+              <div className="pt-2.5 border-t border-slate-200 flex justify-between items-baseline font-bold text-slate-900">
+                <span>{t('Total Payable (COD):', 'মোট প্রদেয় (ক্যাশ অন ডেলিভারি):')}</span>
+                <span className="text-lg sm:text-xl text-rose-600 font-extrabold tabular-nums">
                   {formatPrice(grandTotal)}
                 </span>
               </div>
@@ -878,29 +1136,29 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
             <button
               type="submit"
               disabled={loading}
-              className="flex items-center justify-center gap-2 w-full py-3.5 bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white rounded-2xl text-sm font-extrabold shadow-lg shadow-rose-600/25 transition-all disabled:opacity-50"
+              className="flex items-center justify-center gap-2 w-full py-4 bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white rounded-xl text-sm sm:text-base font-extrabold shadow-lg shadow-rose-600/20 transition-all disabled:opacity-50"
             >
               <Check className="w-4 h-4 stroke-[3]" />
               <span>
                 {loading
                   ? t('Placing Order...', 'অর্ডার প্রক্রিয়াধীন...')
-                  : t('Order Now (Cash on Delivery)', 'অর্ডার কনফার্ম করুন (ক্যাশ অন ডেলিভারি)')}
+                  : t('Confirm Order (Cash on Delivery)', 'অর্ডার কনফার্ম করুন (ক্যাশ অন ডেলিভারি)')}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500 text-center">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <div className="flex items-center justify-center gap-2 text-xs text-slate-500 text-center">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>
                 {t(
-                  'Cash on Delivery • Inspect parcel before payment',
-                  'ক্যাশ অন ডেলিভারি • পণ্য দেখে মূল্য পরিশোধ'
+                  'Cash on Delivery · Inspect parcel before payment',
+                  'ক্যাশ অন ডেলিভারি · পণ্য দেখে মূল্য পরিশোধ'
                 )}
               </span>
             </div>
-          </form>
-        )}
-      </div>
+          </div>
+        </form>
+      </main>
     </div>
   );
 };

@@ -62,7 +62,16 @@ export interface Advertisement {
   image: string;
   buttonText: string;
   targetUrl: string;
-  placement: 'homepage_hero' | 'promo_section' | 'product_page' | 'category_page' | 'popup' | 'announcement';
+  productId?: string;
+  videoUrl?: string;
+  placement:
+    | 'homepage_hero'
+    | 'promo_section'
+    | 'product_feed'
+    | 'product_page'
+    | 'category_page'
+    | 'popup'
+    | 'announcement';
   showOnHomepage: boolean;
   isActive: boolean;
 }
@@ -242,4 +251,12 @@ export interface UserProfile {
   photoURL?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface AdminRecord {
+  uid: string;
+  email?: string;
+  name: string;
+  role: 'Super Admin' | 'Admin';
+  createdAt?: string;
 }

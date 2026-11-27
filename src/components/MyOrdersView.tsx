@@ -16,8 +16,7 @@ import {
   RefreshCw,
   MessageSquareText,
 } from 'lucide-react';
-import { signInWithPopup } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase.js';
+import { signInWithGoogleSmart, detectInAppBrowser } from '../firebase.js';
 import { Order, OrderTracking } from '../types.js';
 import { api } from '../services/api.js';
 import { useStore } from '../context/StoreContext.js';
@@ -116,11 +115,34 @@ export const MyOrdersView: React.FC<MyOrdersViewProps> = ({ onNavigate }) => {
   };
 
   const handleGoogleSync = async () => {
+    const inApp = detectInAppBrowser();
+    if (inApp) {
+      showToast(
+        t(
+          `Google Sign-In is blocked inside ${inApp}. Please open in Chrome or Safari.`,
+          `${inApp} ব্রাউজারে Google লগইন কাজ করে না। অনুগ্রহ করে Chrome বা Safari-তে খুলুন।`
+        )
+      );
+      return;
+    }
     try {
-      await signInWithPopup(auth, googleProvider);
-      showToast(t('Signed in! Your orders are synced.', 'সাইন ইন সম্পন্ন!'));
-    } catch {
-      showToast(t('Google sign-in cancelled', 'সাইন ইন বাতিল করা হয়েছে'));
+      const res = await signInWithGoogleSmart('orders');
+      if (!res.redirected) {
+        showToast(t('Signed in! Your orders are synced.', 'সাইন ইন সম্পন্ন!'));
+      }
+    } catch (err: any) {
+      if (err?.code === 'auth/unauthorized-domain') {
+        showToast(
+          `Domain "${window.location.hostname}" is not authorized in Firebase Console.`
+        );
+      } else {
+        showToast(
+          t(
+            'Google sign-in could not complete. Try opening in Chrome or using Account login.',
+            'গুগল লগইন সম্পন্ন হয়নি। Chrome দিয়ে চেষ্টা করুন।'
+          )
+        );
+      }
     }
   };
 

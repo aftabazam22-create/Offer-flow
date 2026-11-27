@@ -14,11 +14,15 @@ import {
   Flame,
   Eye,
   EyeOff,
+  Video,
+  Upload,
+  ExternalLink,
 } from 'lucide-react';
 import { Product } from '../../types.js';
 import { api } from '../../services/api.js';
 import { useStore } from '../../context/StoreContext.js';
 import { compressImageFile, fitImagesWithinBudget } from '../../utils/imageUtils.js';
+import { parseVideoSource, readSmallVideoFile } from '../../utils/videoUtils.js';
 
 const MAX_PRODUCT_IMAGES = 30;
 
@@ -33,11 +37,13 @@ export const AdminProducts: React.FC = () => {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [imageUrlInput, setImageUrlInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
 
   const sanitizeNumberField = (raw: string): string => {
     const digits = raw.replace(/[^0-9]/g, '');
@@ -56,13 +62,15 @@ export const AdminProducts: React.FC = () => {
     category: 'Gadgets & Tech',
     brand: 'Offer Flow',
     images: [] as string[],
+    videoUrl: '',
     tagsText: '',
     colorsText: '',
     isFeatured: false,
     isFlashSale: false,
     isNewArrival: true,
     status: 'active' as 'active' | 'inactive',
-    specsText: 'Warranty: 1 Year Official\nAuthenticity: 100% Genuine',
+    warrantyText: '',
+    specsText: '',
   });
 
   const handleFilesSelected = async (files: FileList | null) => {
@@ -141,6 +149,22 @@ export const AdminProducts: React.FC = () => {
     showToast('Cover photo updated');
   };
 
+  const handleVideoFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingVideo(true);
+    try {
+      const dataUrl = await readSmallVideoFile(file, 600000);
+      setFormData((prev) => ({ ...prev, videoUrl: dataUrl }));
+      showToast('Product video clip attached!');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not attach video file');
+    } finally {
+      setIsUploadingVideo(false);
+      if (e.target) e.target.value = '';
+    }
+  };
+
   const handleOpenAddModal = () => {
     setEditingProduct(null);
     setFormData({
@@ -154,22 +178,29 @@ export const AdminProducts: React.FC = () => {
       category: categories[0]?.name || 'Gadgets & Tech',
       brand: 'Offer Flow',
       images: [],
+      videoUrl: '',
       tagsText: 'gadgets, best seller, offer flow',
       colorsText: '',
       isFeatured: true,
       isFlashSale: false,
       isNewArrival: true,
       status: 'active',
-      specsText: 'Warranty: 1 Year Official\nQuality: 100% Genuine Inspected',
+      warrantyText: '',
+      specsText: '',
     });
     setIsModalOpen(true);
   };
 
   const handleOpenEditModal = (p: Product) => {
     setEditingProduct(p);
-    const specsStr = Array.isArray(p.specifications)
-      ? p.specifications.map((s) => `${s.label}: ${s.value}`).join('\n')
-      : '';
+    const allSpecs = Array.isArray(p.specifications) ? p.specifications : [];
+    const warrantyEntry = allSpecs.find(
+      (s) => s.label.trim().toLowerCase() === 'warranty'
+    );
+    const otherSpecs = allSpecs.filter(
+      (s) => s.label.trim().toLowerCase() !== 'warranty'
+    );
+    const specsStr = otherSpecs.map((s) => `${s.label}: ${s.value}`).join('\n');
 
     setFormData({
       name: p.name,
@@ -182,12 +213,14 @@ export const AdminProducts: React.FC = () => {
       category: p.category,
       brand: p.brand,
       images: Array.isArray(p.images) ? [...p.images] : [],
+      videoUrl: p.videoUrl || '',
       tagsText: (p.tags || []).join(', '),
       colorsText: (p.colors || []).join(', '),
       isFeatured: !!p.isFeatured,
       isFlashSale: !!p.isFlashSale,
       isNewArrival: !!p.isNewArrival,
       status: p.status === 'inactive' ? 'inactive' : 'active',
+      warrantyText: warrantyEntry?.value || '',
       specsText: specsStr,
     });
     setIsModalOpen(true);
@@ -202,14 +235,16 @@ export const AdminProducts: React.FC = () => {
     }
 
     setSaving(true);
+    const cleanVideoUrl = formData.videoUrl.trim();
+    const imageBudget = Math.max(150000, 860000 - (cleanVideoUrl.startsWith('data:video/') ? cleanVideoUrl.length : 0));
     const fittedImages = await fitImagesWithinBudget(
       formData.images.slice(0, MAX_PRODUCT_IMAGES),
-      860000
+      imageBudget
     );
-    const totalSize = fittedImages.reduce((acc, s) => acc + s.length, 0);
-    if (totalSize > 950000) {
+    const totalSize = fittedImages.reduce((acc, s) => acc + s.length, 0) + cleanVideoUrl.length;
+    if (totalSize > 940000) {
       setSaving(false);
-      showToast('Combined image size is too large for one document. Try removing a few very large photos or using image URLs.');
+      showToast('Combined photos + video clip size is too large. Please use a Video URL (YouTube/MP4) instead of uploading a video clip.');
       return;
     }
     const tags = formData.tagsText
@@ -230,9 +265,16 @@ export const AdminProducts: React.FC = () => {
     formData.specsText.split('\n').forEach((line) => {
       if (line.includes(':')) {
         const [k, ...rest] = line.split(':');
-        specsList.push({ label: k.trim(), value: rest.join(':').trim() });
+        const label = k.trim();
+        const val = rest.join(':').trim();
+        if (label && val && label.toLowerCase() !== 'warranty') {
+          specsList.push({ label, value: val });
+        }
       }
     });
+    if (formData.warrantyText.trim()) {
+      specsList.unshift({ label: 'Warranty', value: formData.warrantyText.trim() });
+    }
 
     const parsedPrice = Math.max(0, Number(formData.price) || 0);
     const parsedDiscount =
@@ -251,6 +293,7 @@ export const AdminProducts: React.FC = () => {
       category: formData.category,
       brand: formData.brand.trim() || 'Offer Flow',
       images: fittedImages,
+      videoUrl: cleanVideoUrl,
       tags,
       colors,
       specifications: specsList,
@@ -942,6 +985,90 @@ export const AdminProducts: React.FC = () => {
                 )}
               </div>
 
+              {/* Optional Product Video Section */}
+              <div className="space-y-2.5 p-4 bg-slate-50/80 rounded-2xl border border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block font-black text-slate-800 text-xs flex items-center gap-1.5">
+                      <Video className="w-4 h-4 text-rose-600" />
+                      <span>Product Video (Optional)</span>
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      Paste YouTube, Shorts, Google Drive, or .mp4 link — or upload a short clip (up to 600 KB)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isUploadingVideo}
+                    onClick={() => videoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-rose-600 text-white rounded-xl text-[11px] font-bold transition-colors disabled:opacity-50"
+                  >
+                    {isUploadingVideo ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isUploadingVideo ? 'Attaching...' : 'Upload Video Clip'}</span>
+                  </button>
+                  <input
+                    type="file"
+                    ref={videoInputRef}
+                    accept="video/mp4,video/webm,video/quicktime,video/*"
+                    onChange={handleVideoFileSelected}
+                    className="hidden"
+                  />
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={formData.videoUrl}
+                    onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
+                    placeholder="https://youtube.com/... or https://.../video.mp4"
+                    className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-[11px]"
+                  />
+                  {formData.videoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, videoUrl: '' })}
+                      className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-red-600 font-bold text-[11px] hover:bg-red-50"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                {(() => {
+                  const previewVideo = parseVideoSource(formData.videoUrl);
+                  if (!previewVideo) return null;
+                  return (
+                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-black aspect-video max-h-40">
+                      {previewVideo.type === 'video' ? (
+                        <video
+                          src={previewVideo.src}
+                          controls
+                          muted
+                          playsInline
+                          className="w-full h-full object-contain"
+                        />
+                      ) : previewVideo.type === 'iframe' ? (
+                        <iframe
+                          src={previewVideo.src}
+                          title="Product video preview"
+                          className="w-full h-full border-0"
+                          allowFullScreen
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-white text-xs gap-2 p-4">
+                          <ExternalLink className="w-4 h-4 text-rose-400" />
+                          <span className="truncate">{previewVideo.src}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Product Description</label>
                 <textarea
@@ -952,17 +1079,32 @@ export const AdminProducts: React.FC = () => {
                 />
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  Specifications (Format: Label: Value per line)
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.specsText}
-                  onChange={(e) => setFormData({ ...formData, specsText: e.target.value })}
-                  placeholder="Battery: 5000mAh&#10;Warranty: 1 Year"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Warranty / ওয়ারেন্টি (খালি রাখলে দেখাবে না)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.warrantyText}
+                    onChange={(e) => setFormData({ ...formData, warrantyText: e.target.value })}
+                    placeholder="Optional — লিখলে তবেই দেখাবে (e.g. 6 Months)"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Specifications (Label: Value per line)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formData.specsText}
+                    onChange={(e) => setFormData({ ...formData, specsText: e.target.value })}
+                    placeholder="Material: Aluminum&#10;Battery: 5000mAh"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px]"
+                  />
+                </div>
               </div>
 
               {/* Toggles */}
@@ -1008,7 +1150,7 @@ export const AdminProducts: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || isUploadingImages}
+                  disabled={saving || isUploadingImages || isUploadingVideo}
                   className="px-6 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold flex items-center gap-2 disabled:opacity-50"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
