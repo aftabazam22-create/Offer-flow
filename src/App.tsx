@@ -18,6 +18,7 @@ import { UserAuthModal } from './components/UserAuthModal.js';
 import { AdminLoginModal } from './components/Admin/AdminLoginModal.js';
 import { AdminLayout } from './components/Admin/AdminLayout.js';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp.js';
+import { FloatingProductAdNotifier } from './components/FloatingProductAdNotifier.js';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -329,6 +330,12 @@ function MainContent() {
         isOpen={isAdminModalOpen}
         onClose={() => setIsAdminModalOpen(false)}
         onSuccess={() => navigateTo('admin')}
+      />
+
+      {/* Periodic Screen-Edge & Website Notification Product Ads */}
+      <FloatingProductAdNotifier
+        currentView={currentView}
+        onSelectProduct={handleSelectProduct}
       />
 
       {/* Floating Direct WhatsApp Order Button */}

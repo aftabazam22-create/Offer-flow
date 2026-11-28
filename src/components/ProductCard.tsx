@@ -40,14 +40,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelectProdu
             e.stopPropagation();
             toggleWishlist(product.id);
           }}
-          className={`absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-md transition-all ${
+          className={`absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-md transition-all border ${
             isFavorite
-              ? 'bg-rose-50 text-rose-600 shadow-sm'
-              : 'bg-white/80 text-slate-400 hover:text-rose-600 hover:bg-white shadow-xs'
+              ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+              : 'bg-white/95 text-rose-500 border-slate-200/80 hover:bg-rose-50 hover:text-rose-600 shadow-xs'
           }`}
-          title={isFavorite ? 'Remove from wishlist' : 'Add to wishlist'}
+          title={isFavorite ? t('Remove from wishlist', 'উইশলিস্ট থেকে সরান') : t('Add to wishlist', 'উইশলিস্টে যোগ করুন')}
         >
-          <Heart className={`w-4 h-4 ${isFavorite ? 'fill-rose-600' : ''}`} />
+          <Heart className={`w-4 h-4 ${isFavorite ? 'fill-white' : ''}`} />
         </button>
 
         {/* Product Image with smooth hover scale */}

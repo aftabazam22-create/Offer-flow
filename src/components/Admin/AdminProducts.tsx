@@ -17,17 +17,25 @@ import {
   Video,
   Upload,
   ExternalLink,
+  Pin,
+  Pipette,
 } from 'lucide-react';
 import { Product } from '../../types.js';
 import { api } from '../../services/api.js';
 import { useStore } from '../../context/StoreContext.js';
 import { compressImageFile, fitImagesWithinBudget } from '../../utils/imageUtils.js';
 import { parseVideoSource, readSmallVideoFile } from '../../utils/videoUtils.js';
+import {
+  PRESET_COLOR_SWATCHES,
+  formatPinnedColorValue,
+  parseColorOption,
+  getCategorySuggestedTags,
+} from '../../utils/colorUtils.js';
 
 const MAX_PRODUCT_IMAGES = 30;
 
 export const AdminProducts: React.FC = () => {
-  const { products, categories, storeLoading, formatPrice, showToast } = useStore();
+  const { products, categories, settings, storeLoading, formatPrice, showToast } = useStore();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [stockFilter, setStockFilter] = useState<'all' | 'in' | 'low' | 'out'>('all');
@@ -42,6 +50,9 @@ export const AdminProducts: React.FC = () => {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [imageUrlInput, setImageUrlInput] = useState('');
+  const [tagsTouchedManually, setTagsTouchedManually] = useState(false);
+  const [pickedColorHex, setPickedColorHex] = useState('#E11D48');
+  const [pickedColorName, setPickedColorName] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -166,7 +177,15 @@ export const AdminProducts: React.FC = () => {
   };
 
   const handleOpenAddModal = () => {
+    const defaultCategory = categories[0]?.name || 'Gadgets & Tech';
+    const storeSlug = settings?.websiteName || 'offer flow';
+    const defaultTags = getCategorySuggestedTags(defaultCategory, storeSlug)
+      .slice(0, 4)
+      .join(', ');
+
     setEditingProduct(null);
+    setTagsTouchedManually(false);
+    setPickedColorName('');
     setFormData({
       name: '',
       nameBn: '',
@@ -175,11 +194,11 @@ export const AdminProducts: React.FC = () => {
       discountPrice: '',
       stock: '25',
       sku: `OF-${Math.floor(1000 + Math.random() * 9000)}`,
-      category: categories[0]?.name || 'Gadgets & Tech',
-      brand: 'Offer Flow',
+      category: defaultCategory,
+      brand: settings?.websiteName || 'Offer Flow',
       images: [],
       videoUrl: '',
-      tagsText: 'gadgets, best seller, offer flow',
+      tagsText: defaultTags,
       colorsText: '',
       isFeatured: true,
       isFlashSale: false,
@@ -193,6 +212,8 @@ export const AdminProducts: React.FC = () => {
 
   const handleOpenEditModal = (p: Product) => {
     setEditingProduct(p);
+    setTagsTouchedManually(true);
+    setPickedColorName('');
     const allSpecs = Array.isArray(p.specifications) ? p.specifications : [];
     const warrantyEntry = allSpecs.find(
       (s) => s.label.trim().toLowerCase() === 'warranty'
@@ -224,6 +245,47 @@ export const AdminProducts: React.FC = () => {
       specsText: specsStr,
     });
     setIsModalOpen(true);
+  };
+
+  const handleCategoryChange = (nextCategory: string) => {
+    const storeSlug = settings?.websiteName || 'offer flow';
+    setFormData((prev) => ({
+      ...prev,
+      category: nextCategory,
+      tagsText:
+        !editingProduct && !tagsTouchedManually
+          ? getCategorySuggestedTags(nextCategory, storeSlug).slice(0, 4).join(', ')
+          : prev.tagsText,
+    }));
+  };
+
+  const handleToggleTagSuggestion = (tag: string) => {
+    setTagsTouchedManually(true);
+    const current = formData.tagsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = current.some((t) => t.toLowerCase() === tag.toLowerCase());
+    const updated = exists
+      ? current.filter((t) => t.toLowerCase() !== tag.toLowerCase())
+      : [...current, tag];
+    setFormData({ ...formData, tagsText: updated.join(', ') });
+  };
+
+  const handlePinCustomColor = () => {
+    const formatted = formatPinnedColorValue(pickedColorHex, pickedColorName);
+    const current = formData.colorsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = current.some(
+      (c) => c.toLowerCase() === formatted.toLowerCase()
+    );
+    if (!exists) {
+      setFormData({ ...formData, colorsText: [...current, formatted].join(', ') });
+      showToast(`Pinned color: ${formatted}`);
+    }
+    setPickedColorName('');
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -685,7 +747,7 @@ export const AdminProducts: React.FC = () => {
                   <label className="block font-bold text-slate-700 mb-1">Category</label>
                   <select
                     value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    onChange={(e) => handleCategoryChange(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   >
                     {categories.map((c) => (
@@ -760,57 +822,212 @@ export const AdminProducts: React.FC = () => {
                   />
                 </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Tags (comma separated)
-                  </label>
+                <div className="sm:col-span-2 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block font-bold text-slate-700">
+                      Tags ({formData.category} অনুযায়ী)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTagsTouchedManually(false);
+                        const auto = getCategorySuggestedTags(
+                          formData.category,
+                          settings?.websiteName || 'offer flow'
+                        )
+                          .slice(0, 4)
+                          .join(', ');
+                        setFormData({ ...formData, tagsText: auto });
+                      }}
+                      className="text-[10px] font-bold text-rose-600 hover:underline"
+                    >
+                      Auto-fill from {formData.category}
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={formData.tagsText}
-                    onChange={(e) => setFormData({ ...formData, tagsText: e.target.value })}
+                    onChange={(e) => {
+                      setTagsTouchedManually(true);
+                      setFormData({ ...formData, tagsText: e.target.value });
+                    }}
+                    placeholder={`e.g. ${getCategorySuggestedTags(formData.category, settings?.websiteName || 'offer flow').slice(0, 3).join(', ')}`}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Available Colors / রঙের অপশন (comma separated)
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.colorsText}
-                    onChange={(e) => setFormData({ ...formData, colorsText: e.target.value })}
-                    placeholder="e.g. Black, White, Blue, Red, Silver"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                  <div className="flex flex-wrap gap-1.5 mt-1.5">
-                    {['Black', 'White', 'Blue', 'Red', 'Green', 'Silver', 'Gold', 'Pink'].map((preset) => {
-                      const current = formData.colorsText
+                  <div className="flex flex-wrap gap-1.5">
+                    {getCategorySuggestedTags(
+                      formData.category,
+                      settings?.websiteName || 'offer flow'
+                    ).map((tag) => {
+                      const active = formData.tagsText
                         .split(',')
-                        .map((s) => s.trim())
-                        .filter(Boolean);
-                      const isAdded = current.some((c) => c.toLowerCase() === preset.toLowerCase());
+                        .map((s) => s.trim().toLowerCase())
+                        .includes(tag.toLowerCase());
                       return (
                         <button
-                          key={preset}
+                          key={tag}
                           type="button"
-                          onClick={() => {
-                            const updated = isAdded
-                              ? current.filter((c) => c.toLowerCase() !== preset.toLowerCase())
-                              : [...current, preset];
-                            setFormData({ ...formData, colorsText: updated.join(', ') });
-                          }}
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
-                            isAdded
+                          onClick={() => handleToggleTagSuggestion(tag)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
+                            active
                               ? 'bg-rose-600 text-white border-rose-600'
                               : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300'
                           }`}
                         >
-                          {isAdded ? `✓ ${preset}` : `+ ${preset}`}
+                          {active ? `✓ ${tag}` : `+ ${tag}`}
                         </button>
                       );
                     })}
                   </div>
+                </div>
+
+                <div className="sm:col-span-2 space-y-2.5 p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block font-bold text-slate-800">
+                      Available Colors / রঙ বাছাই ও পিন করুন
+                    </label>
+                    <span className="text-[10px] text-slate-500">
+                      নাম না জানলেও রঙ বেছে পিন করুন
+                    </span>
+                  </div>
+
+                  {/* Visual Color Wheel Picker + Pin Button */}
+                  <div className="flex flex-wrap items-center gap-2 p-2.5 bg-white rounded-xl border border-slate-200">
+                    <label className="flex items-center gap-2 cursor-pointer shrink-0">
+                      <input
+                        type="color"
+                        value={pickedColorHex}
+                        onChange={(e) => setPickedColorHex(e.target.value.toUpperCase())}
+                        className="w-9 h-9 rounded-lg border border-slate-300 cursor-pointer bg-transparent p-0.5"
+                        title="Pick any color shade"
+                      />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700">
+                        <Pipette className="w-3.5 h-3.5 text-rose-600" />
+                        <span>Pick Color</span>
+                      </span>
+                    </label>
+
+                    <input
+                      type="text"
+                      value={pickedColorName}
+                      onChange={(e) => setPickedColorName(e.target.value)}
+                      placeholder="Optional color name (blank = auto name)"
+                      className="flex-1 min-w-[140px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px]"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={handlePinCustomColor}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-600 text-white text-[11px] font-bold transition-colors shrink-0"
+                    >
+                      <Pin className="w-3 h-3" />
+                      <span>Pin Color</span>
+                    </button>
+                  </div>
+
+                  {/* Quick Visual Color Swatch Grid */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRESET_COLOR_SWATCHES.map((preset) => {
+                      const current = formData.colorsText
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      const isAdded = current.some(
+                        (c) => parseColorOption(c).displayLabel.toLowerCase() === preset.name.toLowerCase()
+                      );
+                      return (
+                        <button
+                          key={preset.name}
+                          type="button"
+                          onClick={() => {
+                            const updated = isAdded
+                              ? current.filter(
+                                  (c) =>
+                                    parseColorOption(c).displayLabel.toLowerCase() !==
+                                    preset.name.toLowerCase()
+                                )
+                              : [...current, preset.name];
+                            setFormData({ ...formData, colorsText: updated.join(', ') });
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors ${
+                            isAdded
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-700 border-slate-200 hover:border-rose-400'
+                          }`}
+                        >
+                          <svg className="w-3 h-3 shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+                            <circle
+                              cx="8"
+                              cy="8"
+                              r="7"
+                              fill={preset.hex}
+                              stroke={isAdded ? '#ffffff' : '#cbd5e1'}
+                              strokeWidth="1.2"
+                            />
+                          </svg>
+                          <span>{preset.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Pinned Colors List & Manual Edit */}
+                  {(() => {
+                    const currentColors = formData.colorsText
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    if (currentColors.length === 0) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="text-[10px] font-bold text-slate-500 mr-1">
+                          Pinned:
+                        </span>
+                        {currentColors.map((rawColor, idx) => {
+                          const parsed = parseColorOption(rawColor);
+                          return (
+                            <span
+                              key={`${rawColor}-${idx}`}
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold"
+                            >
+                              {parsed.hex && (
+                                <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+                                  <circle
+                                    cx="8"
+                                    cy="8"
+                                    r="7"
+                                    fill={parsed.hex}
+                                    stroke="#94a3b8"
+                                    strokeWidth="1"
+                                  />
+                                </svg>
+                              )}
+                              <span>{parsed.displayLabel}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = currentColors.filter((_, i) => i !== idx);
+                                  setFormData({ ...formData, colorsText: next.join(', ') });
+                                }}
+                                className="hover:text-red-600"
+                                aria-label={`Remove ${parsed.displayLabel}`}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+
+                  <input
+                    type="text"
+                    value={formData.colorsText}
+                    onChange={(e) => setFormData({ ...formData, colorsText: e.target.value })}
+                    placeholder="Or type custom colors comma-separated (e.g. Black, Blue)"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-[11px]"
+                  />
                 </div>
               </div>
 

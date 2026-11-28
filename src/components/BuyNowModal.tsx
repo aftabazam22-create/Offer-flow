@@ -22,6 +22,7 @@ import {
 import { useStore } from '../context/StoreContext.js';
 import { api } from '../services/api.js';
 import { CartItem } from '../types.js';
+import { parseColorOption } from '../utils/colorUtils.js';
 
 const BD_DISTRICTS = [
   'Dhaka',
@@ -953,13 +954,16 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
                           </span>
                         </span>
                         {activeColor && (
-                          <span className="font-bold text-rose-600">{activeColor}</span>
+                          <span className="font-bold text-rose-600">
+                            {parseColorOption(activeColor).displayLabel}
+                          </span>
                         )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
                         {quickOptions.map((c) => {
                           const isSelected = activeColor.toLowerCase() === c.toLowerCase();
+                          const parsed = parseColorOption(c);
                           return (
                             <button
                               key={c}
@@ -970,13 +974,25 @@ export const BuyNowModal: React.FC<BuyNowModalProps> = ({ onNavigate }) => {
                                   [idx]: isSelected && productColors.length === 0 ? '' : c,
                                 }))
                               }
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
                                 isSelected
                                   ? 'bg-slate-900 text-white border-slate-900'
                                   : 'bg-white text-slate-700 border-slate-200 hover:border-rose-400'
                               }`}
                             >
-                              {c}
+                              {parsed.hex && (
+                                <svg className="w-3 h-3 shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+                                  <circle
+                                    cx="8"
+                                    cy="8"
+                                    r="7"
+                                    fill={parsed.hex}
+                                    stroke={isSelected ? '#ffffff' : '#cbd5e1'}
+                                    strokeWidth="1.2"
+                                  />
+                                </svg>
+                              )}
+                              <span>{parsed.displayLabel}</span>
                             </button>
                           );
                         })}

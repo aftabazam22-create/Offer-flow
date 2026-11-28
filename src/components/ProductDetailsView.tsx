@@ -23,6 +23,7 @@ import { useStore } from '../context/StoreContext.js';
 import { api } from '../services/api.js';
 import { ProductCard } from './ProductCard.js';
 import { parseVideoSource } from '../utils/videoUtils.js';
+import { parseColorOption } from '../utils/colorUtils.js';
 
 interface ProductDetailsProps {
   product: Product;
@@ -328,24 +329,39 @@ export const ProductDetailsView: React.FC<ProductDetailsProps> = ({
                     {t('Select Color:', 'রঙ নির্বাচন করুন:')}
                   </span>
                   {selectedColor && (
-                    <span className="font-extrabold text-rose-600">{selectedColor}</span>
+                    <span className="font-extrabold text-rose-600">
+                      {parseColorOption(selectedColor).displayLabel}
+                    </span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {product.colors.map((color) => {
                     const active = selectedColor === color;
+                    const parsed = parseColorOption(color);
                     return (
                       <button
                         key={color}
                         type="button"
                         onClick={() => setSelectedColor(color)}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
                           active
                             ? 'bg-slate-900 text-white border-slate-900 shadow-xs ring-2 ring-rose-500/20'
                             : 'bg-white text-slate-700 border-slate-200 hover:border-rose-400'
                         }`}
                       >
-                        {color}
+                        {parsed.hex && (
+                          <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+                            <circle
+                              cx="8"
+                              cy="8"
+                              r="7"
+                              fill={parsed.hex}
+                              stroke={active ? '#ffffff' : '#cbd5e1'}
+                              strokeWidth="1.2"
+                            />
+                          </svg>
+                        )}
+                        <span>{parsed.displayLabel}</span>
                       </button>
                     );
                   })}

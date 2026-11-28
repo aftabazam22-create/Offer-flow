@@ -83,6 +83,12 @@ export const Header: React.FC<HeaderProps> = ({
       labelBn: 'আমার অর্ডার',
       count: myOrderNumbers.length > 0 ? myOrderNumbers.length : undefined,
     },
+    {
+      id: 'wishlist',
+      label: 'Wishlist',
+      labelBn: 'উইশলিস্ট',
+      count: wishlistCount > 0 ? wishlistCount : undefined,
+    },
     { id: 'blog', label: 'Blog', labelBn: 'ব্লগ' },
     { id: 'about', label: 'About Us', labelBn: 'আমাদের সম্পর্কে' },
     { id: 'contact', label: 'Contact', labelBn: 'যোগাযোগ' },
@@ -238,15 +244,20 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
-            {/* Wishlist Icon */}
+            {/* Wishlist Icon (Always visible up front on mobile & desktop) */}
             <button
               onClick={() => onNavigate('wishlist')}
-              className="relative p-1.5 sm:p-2 rounded-full text-slate-700 hover:text-rose-600 hover:bg-rose-50 transition-colors hidden sm:flex"
-              title="Wishlist"
+              className={`relative p-1.5 sm:p-2 rounded-full transition-colors flex items-center ${
+                currentView === 'wishlist'
+                  ? 'text-rose-600 bg-rose-50'
+                  : 'text-slate-700 hover:text-rose-600 hover:bg-rose-50'
+              }`}
+              title={t('Wishlist', 'উইশলিস্ট')}
+              aria-label={t('Wishlist', 'উইশলিস্ট')}
             >
-              <Heart className="w-5 h-5" />
+              <Heart className={`w-4 h-4 sm:w-5 sm:h-5 ${wishlistCount > 0 || currentView === 'wishlist' ? 'text-rose-600' : ''}`} />
               {wishlistCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[9px] sm:text-[10px] font-bold w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full flex items-center justify-center">
                   {wishlistCount}
                 </span>
               )}
