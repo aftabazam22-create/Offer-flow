@@ -200,6 +200,55 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
       </div>
 
+      {/* Horizontal Sliding Category Bar */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x scroll-smooth pb-1">
+        <button
+          type="button"
+          onClick={() => setSelectedCategory('All')}
+          className={`snap-start shrink-0 px-3.5 py-2 rounded-2xl text-xs font-bold border transition-all whitespace-nowrap ${
+            selectedCategory === 'All'
+              ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+              : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
+          }`}
+        >
+          {t('All Products', 'সব পণ্য')} ({products.length})
+        </button>
+
+        {categories.map((cat) => {
+          const isSelected = selectedCategory === cat.name;
+          const count = products.filter((p) => p.category === cat.name).length;
+          return (
+            <button
+              type="button"
+              key={cat.id}
+              onClick={() => setSelectedCategory(cat.name)}
+              className={`snap-start shrink-0 inline-flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-2xl text-xs font-bold border transition-all whitespace-nowrap ${
+                isSelected
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
+              }`}
+            >
+              {cat.image && (
+                <img
+                  src={cat.image}
+                  alt={cat.name}
+                  referrerPolicy="no-referrer"
+                  className="w-6 h-6 rounded-xl object-cover shrink-0"
+                />
+              )}
+              <span>{cat.name}</span>
+              <span
+                className={`text-[10px] tabular-nums ${
+                  isSelected ? 'text-slate-300' : 'text-slate-400'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Main Content Layout */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
         

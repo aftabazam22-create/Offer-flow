@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   Flame,
   ArrowRight,
@@ -9,7 +9,9 @@ import {
   ShieldCheck,
   Truck,
   Layers,
-  Phone
+  Phone,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Product, Category, Banner, FlashSaleConfig, BlogPost, Advertisement } from '../types.js';
 import { HeroBannerSection } from './HeroBannerSection.js';
@@ -41,6 +43,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onNavigate,
 }) => {
   const { t, offers, settings } = useStore();
+  const categorySliderRef = useRef<HTMLDivElement | null>(null);
+
+  const slideCategories = (direction: 'left' | 'right') => {
+    const el = categorySliderRef.current;
+    if (!el) return;
+    const distance = Math.max(220, Math.round(el.clientWidth * 0.7));
+    el.scrollBy({
+      left: direction === 'left' ? -distance : distance,
+      behavior: 'smooth',
+    });
+  };
 
   const featuredProducts = products.filter((p) => p.isFeatured).slice(0, 8);
   const newArrivals = products.filter((p) => p.isNewArrival).slice(0, 8);
@@ -86,7 +99,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <HeroBannerSection banners={banners} onNavigate={onNavigate} />
       </section>
 
-      {/* Category Pills / Circular Department Icons */}
+      {/* Horizontal Sliding Categories (All Categories directly accessible) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -94,40 +107,56 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {t('Explore Departments', 'ক্যাটাগরি সমূহ')}
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-500">
-              {t('Browse handpicked categories', 'পছন্দের পণ্য সহজে খুঁজে নিন')}
+              {t('Swipe or slide through all categories', 'স্লাইড করে পছন্দের সব ক্যাটাগরি দেখুন')}
             </p>
           </div>
-          <button
-            onClick={() => onNavigate('categories')}
-            className="text-[11px] sm:text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1 group shrink-0"
-          >
-            <span>{t('All', 'সব দেখুন')}</span>
-            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => slideCategories('left')}
+              aria-label={t('Slide categories left', 'বামে স্লাইড করুন')}
+              className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-700 hover:text-rose-600 hover:border-rose-300 flex items-center justify-center shadow-2xs transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => slideCategories('right')}
+              aria-label={t('Slide categories right', 'ডানে স্লাইড করুন')}
+              className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-700 hover:text-rose-600 hover:border-rose-300 flex items-center justify-center shadow-2xs transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 sm:gap-3">
-          {categories.slice(0, 6).map((cat) => (
-            <div
+        <div
+          ref={categorySliderRef}
+          className="flex items-stretch gap-2.5 sm:gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1"
+        >
+          {categories.map((cat) => (
+            <button
+              type="button"
               key={cat.id}
               onClick={() => onNavigate('shop', `category=${encodeURIComponent(cat.name)}`)}
-              className="cursor-pointer group flex flex-col items-center text-center p-2 sm:p-3 rounded-2xl bg-white border border-slate-100 hover:border-rose-200 hover:shadow-md transition-all duration-200"
+              className="snap-start shrink-0 w-[108px] sm:w-[132px] md:w-[148px] cursor-pointer group flex flex-col items-center text-center p-2.5 sm:p-3.5 rounded-2xl bg-white border border-slate-100 hover:border-rose-200 hover:shadow-md transition-all duration-200"
             >
-              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-slate-50 mb-1.5 group-hover:scale-105 transition-transform">
+              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-slate-50 mb-2 group-hover:scale-105 transition-transform">
                 <img
                   src={cat.image}
                   alt={cat.name}
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                   loading="lazy"
                 />
               </div>
-              <h3 className="text-[11px] sm:text-xs font-bold text-slate-800 group-hover:text-rose-600 transition-colors line-clamp-1">
+              <h3 className="text-[11px] sm:text-xs font-bold text-slate-800 group-hover:text-rose-600 transition-colors line-clamp-1 w-full">
                 {cat.name}
               </h3>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-[10px] text-slate-400 tabular-nums mt-0.5">
                 {products.filter((p) => p.category === cat.name).length} {t('items', 'পণ্য')}
               </span>
-            </div>
+            </button>
           ))}
         </div>
       </section>
