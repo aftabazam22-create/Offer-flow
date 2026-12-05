@@ -16,7 +16,6 @@ import {
   EyeOff,
   Video,
   Upload,
-  ExternalLink,
   Pin,
   Pipette,
 } from 'lucide-react';
@@ -24,7 +23,8 @@ import { Product } from '../../types.js';
 import { api } from '../../services/api.js';
 import { useStore } from '../../context/StoreContext.js';
 import { compressImageFile, fitImagesWithinBudget } from '../../utils/imageUtils.js';
-import { parseVideoSource, readSmallVideoFile } from '../../utils/videoUtils.js';
+import { parseVideoSource, prepareVideoFile } from '../../utils/videoUtils.js';
+import { VideoPlayer } from '../VideoPlayer.js';
 import {
   PRESET_COLOR_SWATCHES,
   formatPinnedColorValue,
@@ -46,6 +46,9 @@ export const AdminProducts: React.FC = () => {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
   const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  const [videoProgress, setVideoProgress] = useState<number>(0);
+  const [videoStage, setVideoStage] = useState<string>('');
+  const [videoError, setVideoError] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -164,14 +167,28 @@ export const AdminProducts: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     setIsUploadingVideo(true);
+    setVideoError('');
+    setVideoProgress(5);
+    setVideoStage('Preparing video...');
     try {
-      const dataUrl = await readSmallVideoFile(file, 600000);
-      setFormData((prev) => ({ ...prev, videoUrl: dataUrl }));
-      showToast('Product video clip attached!');
+      const result = await prepareVideoFile(file, (pct, stage) => {
+        setVideoProgress(pct);
+        setVideoStage(stage);
+      });
+      setFormData((prev) => ({ ...prev, videoUrl: result.dataUrl }));
+      showToast(
+        result.wasCompressed
+          ? `Video compressed (${result.sizeKB} KB) & attached!`
+          : `Product video attached (${result.sizeKB} KB)!`
+      );
     } catch (err: any) {
-      showToast(err?.message || 'Could not attach video file');
+      const msg = err?.message || 'Could not attach video file';
+      setVideoError(msg);
+      showToast(msg);
     } finally {
       setIsUploadingVideo(false);
+      setVideoProgress(0);
+      setVideoStage('');
       if (e.target) e.target.value = '';
     }
   };
@@ -186,6 +203,7 @@ export const AdminProducts: React.FC = () => {
     setEditingProduct(null);
     setTagsTouchedManually(false);
     setPickedColorName('');
+    setVideoError('');
     setFormData({
       name: '',
       nameBn: '',
@@ -214,6 +232,7 @@ export const AdminProducts: React.FC = () => {
     setEditingProduct(p);
     setTagsTouchedManually(true);
     setPickedColorName('');
+    setVideoError('');
     const allSpecs = Array.isArray(p.specifications) ? p.specifications : [];
     const warrantyEntry = allSpecs.find(
       (s) => s.label.trim().toLowerCase() === 'warranty'
@@ -533,8 +552,14 @@ export const AdminProducts: React.FC = () => {
                           <h4 className="font-bold text-slate-900 truncate" title={p.name}>
                             {p.name}
                           </h4>
-                          <span className="text-[11px] text-slate-400">
-                            {p.brand} • {p.images.length} photo(s)
+                          <span className="text-[11px] text-slate-400 inline-flex items-center gap-1.5 flex-wrap">
+                            <span>{p.brand} • {p.images.length} photo(s)</span>
+                            {p.videoUrl && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 font-bold text-[10px]">
+                                <Video className="w-2.5 h-2.5" />
+                                Video
+                              </span>
+                            )}
                           </span>
                         </div>
                       </div>
@@ -1209,9 +1234,14 @@ export const AdminProducts: React.FC = () => {
                     <label className="block font-black text-slate-800 text-xs flex items-center gap-1.5">
                       <Video className="w-4 h-4 text-rose-600" />
                       <span>Product Video (Optional)</span>
+                      {formData.videoUrl.startsWith('data:video/') && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                          Clip Ready ({Math.round((formData.videoUrl.length * 0.75) / 1024)} KB)
+                        </span>
+                      )}
                     </label>
                     <p className="text-[11px] text-slate-500">
-                      Paste YouTube, Shorts, Google Drive, or .mp4 link — or upload a short clip (up to 600 KB)
+                      ফোন থেকে ভিডিও ফাইল দিলে অটো-কম্প্রেস হবে, অথবা YouTube / Shorts / Facebook / TikTok / Google Drive / MP4 লিংক পেস্ট করুন
                     </p>
                   </div>
                   <button
@@ -1225,7 +1255,7 @@ export const AdminProducts: React.FC = () => {
                     ) : (
                       <Upload className="w-3.5 h-3.5" />
                     )}
-                    <span>{isUploadingVideo ? 'Attaching...' : 'Upload Video Clip'}</span>
+                    <span>{isUploadingVideo ? `${videoProgress}%` : 'Upload Video'}</span>
                   </button>
                   <input
                     type="file"
@@ -1236,18 +1266,51 @@ export const AdminProducts: React.FC = () => {
                   />
                 </div>
 
+                {isUploadingVideo && (
+                  <div className="space-y-1 bg-white p-2.5 rounded-xl border border-slate-200">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                      <span>{videoStage || 'Compressing video...'}</span>
+                      <span>{videoProgress}%</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-rose-600 transition-all duration-200"
+                        style={{ width: `${videoProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {videoError && (
+                  <div className="flex items-start gap-2 p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-semibold">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{videoError}</span>
+                  </div>
+                )}
+
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    value={formData.videoUrl}
-                    onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
-                    placeholder="https://youtube.com/... or https://.../video.mp4"
-                    className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-[11px]"
+                    value={formData.videoUrl.startsWith('data:video/') ? '' : formData.videoUrl}
+                    onChange={(e) => {
+                      setVideoError('');
+                      setFormData({ ...formData, videoUrl: e.target.value });
+                    }}
+                    placeholder={
+                      formData.videoUrl.startsWith('data:video/')
+                        ? 'Uploaded video clip attached (click Clear to replace with URL)'
+                        : 'YouTube, Shorts, Facebook, TikTok, Google Drive, or .mp4 link...'
+                    }
+                    disabled={formData.videoUrl.startsWith('data:video/')}
+                    className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-[11px] disabled:bg-emerald-50/40 disabled:text-emerald-800"
                   />
                   {formData.videoUrl && (
                     <button
                       type="button"
-                      onClick={() => setFormData({ ...formData, videoUrl: '' })}
+                      onClick={() => {
+                        setVideoError('');
+                        setFormData({ ...formData, videoUrl: '' });
+                      }}
                       className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-red-600 font-bold text-[11px] hover:bg-red-50"
                     >
                       Clear
@@ -1255,32 +1318,24 @@ export const AdminProducts: React.FC = () => {
                   )}
                 </div>
 
+                {formData.videoUrl.trim() && !parseVideoSource(formData.videoUrl) && (
+                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5 font-medium">
+                    সঠিক লিংক দিন (যেমন: https://youtube.com/..., Google Drive, Facebook, বা সরাসরি .mp4 লিংক)
+                  </p>
+                )}
+
                 {(() => {
                   const previewVideo = parseVideoSource(formData.videoUrl);
                   if (!previewVideo) return null;
                   return (
-                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-black aspect-video max-h-40">
-                      {previewVideo.type === 'video' ? (
-                        <video
-                          src={previewVideo.src}
-                          controls
-                          muted
-                          playsInline
-                          className="w-full h-full object-contain"
-                        />
-                      ) : previewVideo.type === 'iframe' ? (
-                        <iframe
-                          src={previewVideo.src}
-                          title="Product video preview"
-                          className="w-full h-full border-0"
-                          allowFullScreen
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-white text-xs gap-2 p-4">
-                          <ExternalLink className="w-4 h-4 text-rose-400" />
-                          <span className="truncate">{previewVideo.src}</span>
-                        </div>
-                      )}
+                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-black aspect-video max-h-48">
+                      <VideoPlayer
+                        source={previewVideo}
+                        title={formData.name || 'Product video preview'}
+                        poster={formData.images[0]}
+                        muted
+                        compact
+                      />
                     </div>
                   );
                 })()}

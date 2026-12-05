@@ -12,6 +12,7 @@ import {
 import { Advertisement, Product } from '../types.js';
 import { useStore } from '../context/StoreContext.js';
 import { parseVideoSource } from '../utils/videoUtils.js';
+import { VideoPlayer } from './VideoPlayer.js';
 
 interface ProductAdCardProps {
   ad: Advertisement;
@@ -84,15 +85,15 @@ export const ProductAdCard: React.FC<ProductAdCardProps> = ({
         >
           {parsedVideo?.type === 'video' ? (
             <>
-              <video
-                src={parsedVideo.src}
+              <VideoPlayer
+                source={parsedVideo}
+                title={ad.title}
                 poster={displayImage || undefined}
                 autoPlay
                 muted={isMuted}
                 loop
-                playsInline
-                controls
-                className="w-full h-full object-cover"
+                objectFit="cover"
+                compact
               />
               <button
                 type="button"
@@ -100,20 +101,21 @@ export const ProductAdCard: React.FC<ProductAdCardProps> = ({
                   e.stopPropagation();
                   setIsMuted((m) => !m);
                 }}
-                className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-sm border border-white/20"
+                className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-sm border border-white/20"
                 aria-label={isMuted ? 'Unmute video' : 'Mute video'}
               >
                 {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
             </>
           ) : parsedVideo?.type === 'iframe' && isPlayingEmbed ? (
-            <iframe
-              src={parsedVideo.src}
-              title={ad.title}
-              allow="autoplay; encrypted-media; picture-in-picture"
-              allowFullScreen
-              className="w-full h-full border-0 min-h-[200px]"
-            />
+            <div className="w-full h-full min-h-[200px]">
+              <VideoPlayer
+                source={parsedVideo}
+                title={ad.title}
+                poster={displayImage || undefined}
+                autoPlay
+              />
+            </div>
           ) : (
             <div className="relative w-full h-full">
               {displayImage ? (

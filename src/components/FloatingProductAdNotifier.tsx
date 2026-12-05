@@ -222,6 +222,7 @@ export const FloatingProductAdNotifier: React.FC<FloatingProductAdNotifierProps>
             muted
             loop
             playsInline
+            preload="metadata"
             className="w-full h-full object-cover"
           />
         ) : (
@@ -238,14 +239,22 @@ export const FloatingProductAdNotifier: React.FC<FloatingProductAdNotifierProps>
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
 
         <div className="absolute top-2 left-2.5 right-2 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold">
-            <Sparkles className="w-2.5 h-2.5" />
-            <span>
-              {product.discountPercentage > 0
-                ? `${product.discountPercentage}% OFF`
-                : t('Featured Ad', 'বিশেষ অফার')}
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold">
+              <Sparkles className="w-2.5 h-2.5" />
+              <span>
+                {product.discountPercentage > 0
+                  ? `${product.discountPercentage}% OFF`
+                  : t('Featured Ad', 'বিশেষ অফার')}
+              </span>
             </span>
-          </span>
+            {videoSrc && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold border border-white/15">
+                <Video className="w-2.5 h-2.5 text-rose-400" />
+                <span>{t('Video', 'ভিডিও')}</span>
+              </span>
+            )}
+          </div>
 
           <button
             type="button"

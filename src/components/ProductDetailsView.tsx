@@ -16,12 +16,14 @@ import {
   ChevronRight,
   Sparkles,
   Video,
-  ExternalLink,
+  Play,
+  Images,
 } from 'lucide-react';
 import { Product, Review } from '../types.js';
 import { useStore } from '../context/StoreContext.js';
 import { api } from '../services/api.js';
 import { ProductCard } from './ProductCard.js';
+import { VideoPlayer } from './VideoPlayer.js';
 import { parseVideoSource } from '../utils/videoUtils.js';
 import { parseColorOption } from '../utils/colorUtils.js';
 
@@ -184,41 +186,42 @@ export const ProductDetailsView: React.FC<ProductDetailsProps> = ({
             </button>
 
             {showVideo && parsedVideo ? (
-              <div className="w-full h-full bg-black flex items-center justify-center">
-                {parsedVideo.type === 'video' ? (
-                  <video
-                    src={parsedVideo.src}
-                    controls
-                    autoPlay
-                    playsInline
-                    className="w-full h-full object-contain"
-                  />
-                ) : parsedVideo.type === 'iframe' ? (
-                  <iframe
-                    src={parsedVideo.src}
-                    title={product.name}
-                    className="w-full h-full border-0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                ) : (
-                  <a
-                    href={parsedVideo.src}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    <span>{t('Watch Product Video', 'প্রোডাক্টের ভিডিও দেখুন')}</span>
-                  </a>
-                )}
+              <div className="relative w-full h-full bg-black">
+                <VideoPlayer
+                  source={parsedVideo}
+                  title={product.name}
+                  poster={images[0]}
+                  autoPlay
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowVideo(false)}
+                  className="absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/75 hover:bg-slate-900 text-white text-[11px] font-bold border border-white/20 backdrop-blur-xs transition-colors"
+                >
+                  <Images className="w-3.5 h-3.5" />
+                  <span>{t('Photos', 'ছবি দেখুন')}</span>
+                </button>
               </div>
             ) : (
-              <img
-                src={images[activeImageIndex] || images[0]}
-                alt={product.name}
-                className="w-full h-full object-cover object-center transition-all duration-300"
-              />
+              <>
+                <img
+                  src={images[activeImageIndex] || images[0]}
+                  alt={product.name}
+                  className="w-full h-full object-cover object-center transition-all duration-300"
+                />
+                {parsedVideo && (
+                  <button
+                    type="button"
+                    onClick={() => setShowVideo(true)}
+                    className="absolute bottom-3 left-3 z-10 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-900/90 hover:bg-rose-600 text-white text-xs font-extrabold shadow-lg border border-white/20 backdrop-blur-xs transition-all"
+                  >
+                    <span className="w-5 h-5 rounded-full bg-rose-600 flex items-center justify-center">
+                      <Play className="w-3 h-3 fill-white ml-0.5" />
+                    </span>
+                    <span>{t('Watch Product Video', 'ভিডিও দেখুন')}</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
 
@@ -462,10 +465,27 @@ export const ProductDetailsView: React.FC<ProductDetailsProps> = ({
 
         {/* Tab Content */}
         {activeTab === 'desc' && (
-          <div className="space-y-4 text-xs sm:text-sm text-slate-600 leading-relaxed max-w-4xl">
+          <div className="space-y-6 text-xs sm:text-sm text-slate-600 leading-relaxed max-w-4xl">
             <p className="whitespace-pre-line">{product.description}</p>
+
+            {parsedVideo && (
+              <div className="space-y-2.5 pt-2">
+                <h4 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-1.5">
+                  <Video className="w-4 h-4 text-rose-600" />
+                  <span>{t('Product Video', 'প্রোডাক্টের ভিডিও')}</span>
+                </h4>
+                <div className="rounded-2xl overflow-hidden border border-slate-200 bg-black aspect-video max-w-2xl">
+                  <VideoPlayer
+                    source={parsedVideo}
+                    title={product.name}
+                    poster={images[0]}
+                  />
+                </div>
+              </div>
+            )}
+
             {product.tags && product.tags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-4">
+              <div className="flex flex-wrap gap-1.5 pt-2">
                 {product.tags.map((tg, i) => (
                   <span
                     key={i}

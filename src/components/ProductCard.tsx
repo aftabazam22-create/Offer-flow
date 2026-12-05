@@ -1,7 +1,8 @@
 import React from 'react';
-import { Heart, Star, ShoppingCart, Zap, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Heart, Star, ShoppingCart, Zap, Play } from 'lucide-react';
 import { Product } from '../types.js';
 import { useStore } from '../context/StoreContext.js';
+import { parseVideoSource } from '../utils/videoUtils.js';
 
 interface ProductCardProps {
   product: Product;
@@ -20,6 +21,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelectProdu
 
   const isFavorite = isInWishlist(product.id);
   const inStock = product.stock > 0;
+  const hasVideo = Boolean(parseVideoSource(product.videoUrl));
 
   return (
     <div className="group relative bg-white rounded-2xl border border-slate-100 shadow-xs hover:shadow-xl hover:border-slate-200 transition-all duration-300 flex flex-col overflow-hidden">
@@ -58,8 +60,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelectProdu
           loading="lazy"
         />
 
-        {/* Stock Badge */}
-        <div className="absolute bottom-2.5 left-2.5">
+        {/* Stock & Video Badges */}
+        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5">
           {inStock ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-2 py-0.5 rounded-full backdrop-blur-xs">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -69,6 +71,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelectProdu
             <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-red-50 text-red-700 border border-red-200/60 px-2 py-0.5 rounded-full backdrop-blur-xs">
               <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span>
               {t('Stock Out', 'স্টক শেষ')}
+            </span>
+          )}
+
+          {hasVideo && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-slate-900/85 text-white px-2 py-0.5 rounded-full backdrop-blur-xs border border-white/15">
+              <Play className="w-2.5 h-2.5 fill-rose-500 text-rose-500" />
+              <span>{t('Video', 'ভিডিও')}</span>
             </span>
           )}
         </div>

@@ -11,14 +11,14 @@ import {
   Search,
   Video,
   CheckCircle2,
-  ExternalLink,
   Package,
 } from 'lucide-react';
 import { Advertisement, Product } from '../../types.js';
 import { api } from '../../services/api.js';
 import { useStore } from '../../context/StoreContext.js';
 import { compressImageFile } from '../../utils/imageUtils.js';
-import { parseVideoSource, readSmallVideoFile } from '../../utils/videoUtils.js';
+import { parseVideoSource, prepareVideoFile } from '../../utils/videoUtils.js';
+import { VideoPlayer } from '../VideoPlayer.js';
 
 export const AdminProductAds: React.FC = () => {
   const { ads, products, formatPrice, showToast } = useStore();
@@ -35,6 +35,9 @@ export const AdminProductAds: React.FC = () => {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [videoStage, setVideoStage] = useState('');
+  const [videoError, setVideoError] = useState('');
   const [productSearch, setProductSearch] = useState('');
 
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -68,6 +71,7 @@ export const AdminProductAds: React.FC = () => {
     const firstProd = products.find((p) => p.status !== 'inactive') || products[0];
     setEditingAd(null);
     setProductSearch('');
+    setVideoError('');
     setForm({
       productId: firstProd?.id || '',
       title: firstProd ? firstProd.name : '',
@@ -86,6 +90,7 @@ export const AdminProductAds: React.FC = () => {
   const handleOpenEdit = (ad: Advertisement) => {
     setEditingAd(ad);
     setProductSearch('');
+    setVideoError('');
     setForm({
       productId: ad.productId || '',
       title: ad.title,
@@ -130,14 +135,28 @@ export const AdminProductAds: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingVideo(true);
+    setVideoError('');
+    setVideoProgress(5);
+    setVideoStage('Preparing video...');
     try {
-      const dataUrl = await readSmallVideoFile(file, 600000);
-      setForm((prev) => ({ ...prev, videoUrl: dataUrl }));
-      showToast('Product video clip attached!');
+      const result = await prepareVideoFile(file, (pct, stage) => {
+        setVideoProgress(pct);
+        setVideoStage(stage);
+      });
+      setForm((prev) => ({ ...prev, videoUrl: result.dataUrl }));
+      showToast(
+        result.wasCompressed
+          ? `Video compressed (${result.sizeKB} KB) & attached!`
+          : `Product video attached (${result.sizeKB} KB)!`
+      );
     } catch (err: any) {
-      showToast(err?.message || 'Could not attach video file');
+      const msg = err?.message || 'Could not attach video file';
+      setVideoError(msg);
+      showToast(msg);
     } finally {
       setUploadingVideo(false);
+      setVideoProgress(0);
+      setVideoStage('');
       if (e.target) e.target.value = '';
     }
   };
@@ -490,9 +509,14 @@ export const AdminProductAds: React.FC = () => {
                     <label className="block font-black text-slate-900 flex items-center gap-1.5">
                       <Video className="w-4 h-4 text-rose-600" />
                       <span>2. Product Video (Optional)</span>
+                      {form.videoUrl.startsWith('data:video/') && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                          Clip Ready ({Math.round((form.videoUrl.length * 0.75) / 1024)} KB)
+                        </span>
+                      )}
                     </label>
                     <p className="text-[11px] text-slate-500">
-                      Paste YouTube / Shorts / Facebook / MP4 link OR upload a short clip (up to 600 KB).
+                      ফোন থেকে ভিডিও আপলোড করলে অটো-কম্প্রেস হবে, অথবা YouTube / Facebook / TikTok / Google Drive / MP4 লিংক পেস্ট করুন
                     </p>
                   </div>
 
@@ -507,7 +531,7 @@ export const AdminProductAds: React.FC = () => {
                     ) : (
                       <Upload className="w-3.5 h-3.5" />
                     )}
-                    <span>{uploadingVideo ? 'Attaching...' : 'Upload Video Clip'}</span>
+                    <span>{uploadingVideo ? `${videoProgress}%` : 'Upload Video'}</span>
                   </button>
                   <input
                     type="file"
@@ -518,18 +542,51 @@ export const AdminProductAds: React.FC = () => {
                   />
                 </div>
 
+                {uploadingVideo && (
+                  <div className="space-y-1 bg-white p-2.5 rounded-xl border border-slate-200">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                      <span>{videoStage || 'Compressing video...'}</span>
+                      <span>{videoProgress}%</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-rose-600 transition-all duration-200"
+                        style={{ width: `${videoProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {videoError && (
+                  <div className="flex items-start gap-2 p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-semibold">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{videoError}</span>
+                  </div>
+                )}
+
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    value={form.videoUrl}
-                    onChange={(e) => setForm({ ...form, videoUrl: e.target.value })}
-                    placeholder="Paste YouTube, Shorts, Google Drive, or .mp4 video link..."
-                    className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-[11px]"
+                    value={form.videoUrl.startsWith('data:video/') ? '' : form.videoUrl}
+                    onChange={(e) => {
+                      setVideoError('');
+                      setForm({ ...form, videoUrl: e.target.value });
+                    }}
+                    placeholder={
+                      form.videoUrl.startsWith('data:video/')
+                        ? 'Uploaded video clip attached (click Clear to replace with URL)'
+                        : 'Paste YouTube, Shorts, Facebook, TikTok, Google Drive, or .mp4 link...'
+                    }
+                    disabled={form.videoUrl.startsWith('data:video/')}
+                    className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-[11px] disabled:bg-emerald-50/40 disabled:text-emerald-800"
                   />
                   {form.videoUrl && (
                     <button
                       type="button"
-                      onClick={() => setForm({ ...form, videoUrl: '' })}
+                      onClick={() => {
+                        setVideoError('');
+                        setForm({ ...form, videoUrl: '' });
+                      }}
                       className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-red-600 font-bold text-[11px] hover:bg-red-50"
                     >
                       Clear
@@ -538,28 +595,14 @@ export const AdminProductAds: React.FC = () => {
                 </div>
 
                 {previewParsedVideo && (
-                  <div className="rounded-xl overflow-hidden border border-slate-200 bg-black aspect-video max-h-44">
-                    {previewParsedVideo.type === 'video' ? (
-                      <video
-                        src={previewParsedVideo.src}
-                        controls
-                        muted
-                        playsInline
-                        className="w-full h-full object-contain"
-                      />
-                    ) : previewParsedVideo.type === 'iframe' ? (
-                      <iframe
-                        src={previewParsedVideo.src}
-                        title="Video preview"
-                        className="w-full h-full border-0"
-                        allowFullScreen
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-white text-xs gap-2 p-4">
-                        <ExternalLink className="w-4 h-4 text-rose-400" />
-                        <span className="truncate">{previewParsedVideo.src}</span>
-                      </div>
-                    )}
+                  <div className="rounded-xl overflow-hidden border border-slate-200 bg-black aspect-video max-h-48">
+                    <VideoPlayer
+                      source={previewParsedVideo}
+                      title={form.title || 'Ad video preview'}
+                      poster={form.image}
+                      muted
+                      compact
+                    />
                   </div>
                 )}
               </div>
