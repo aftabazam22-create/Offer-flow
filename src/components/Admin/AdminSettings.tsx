@@ -14,6 +14,11 @@ import {
   Users,
   Copy,
   Check,
+  LayoutTemplate,
+  FileText,
+  Mail,
+  MapPin,
+  Globe,
 } from 'lucide-react';
 import { SiteSettings, AdminRecord } from '../../types.js';
 import { api } from '../../services/api.js';
@@ -174,7 +179,7 @@ export const AdminSettings: React.FC = () => {
             System &amp; Marketplace Settings
           </h1>
           <p className="text-xs text-slate-500">
-            Configure store picture, logistics, WhatsApp numbers, and cloud database
+            Customize website name, logo, footer, contact details, policies, delivery rates, and cloud database
           </p>
         </div>
         <button
@@ -486,6 +491,62 @@ export const AdminSettings: React.FC = () => {
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
             />
           </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1 flex items-center gap-1">
+              <Mail className="w-3.5 h-3.5 text-rose-500" />
+              <span>Contact Email</span>
+            </label>
+            <input
+              type="email"
+              value={formData.contactEmail || ''}
+              onChange={(e) => setFormData({ ...formData, contactEmail: e.target.value })}
+              placeholder="support@yourstore.com"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1 flex items-center gap-1">
+              <MapPin className="w-3.5 h-3.5 text-rose-500" />
+              <span>Store Address</span>
+            </label>
+            <input
+              type="text"
+              value={formData.storeAddress || ''}
+              onChange={(e) => setFormData({ ...formData, storeAddress: e.target.value })}
+              placeholder="Dhaka, Bangladesh"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1 flex items-center gap-1">
+              <Globe className="w-3.5 h-3.5 text-blue-600" />
+              <span>Facebook Page Link</span>
+            </label>
+            <input
+              type="url"
+              value={formData.facebookPage || ''}
+              onChange={(e) => setFormData({ ...formData, facebookPage: e.target.value })}
+              placeholder="https://facebook.com/yourpage"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px]"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1 flex items-center gap-1">
+              <Globe className="w-3.5 h-3.5 text-slate-800" />
+              <span>TikTok Profile Link</span>
+            </label>
+            <input
+              type="url"
+              value={formData.tiktokLink || ''}
+              onChange={(e) => setFormData({ ...formData, tiktokLink: e.target.value })}
+              placeholder="https://tiktok.com/@yourstore"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px]"
+            />
+          </div>
         </div>
       </div>
 
@@ -633,32 +694,217 @@ export const AdminSettings: React.FC = () => {
         </div>
       </div>
 
-      {/* Footer Branding Credit */}
-      <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-xs space-y-4">
-        <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-slate-700" />
-          <span>Footer Copyright &amp; Creator Credit</span>
-        </h2>
+      {/* Full Footer Customization */}
+      <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <LayoutTemplate className="w-4 h-4 text-rose-600" />
+              <span>Full Footer Customization</span>
+            </h2>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Edit every footer heading, description, WhatsApp box text, trust badges, copyright, and credit line.
+            </p>
+          </div>
+
+          <label className="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+            <input
+              type="checkbox"
+              checked={formData.showFooterTrustBar !== false}
+              onChange={(e) =>
+                setFormData({ ...formData, showFooterTrustBar: e.target.checked })
+              }
+              className="accent-rose-600"
+            />
+            <span>Show Top Trust Badges</span>
+          </label>
+        </div>
+
+        <div className="text-xs">
+          <label className="block font-bold text-slate-700 mb-1">
+            Footer About / Store Description
+          </label>
+          <textarea
+            rows={2}
+            value={formData.footerDescription || ''}
+            onChange={(e) => setFormData({ ...formData, footerDescription: e.target.value })}
+            placeholder="Short description of your store shown below the logo in the footer..."
+            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+          />
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              Explore Links Column Title
+            </label>
+            <input
+              type="text"
+              value={formData.footerExploreTitle || ''}
+              onChange={(e) => setFormData({ ...formData, footerExploreTitle: e.target.value })}
+              placeholder="Explore Marketplace"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              Support Links Column Title
+            </label>
+            <input
+              type="text"
+              value={formData.footerSupportTitle || ''}
+              onChange={(e) => setFormData({ ...formData, footerSupportTitle: e.target.value })}
+              placeholder="Customer Support"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              WhatsApp Order Box Title
+            </label>
+            <input
+              type="text"
+              value={formData.footerWhatsappTitle || ''}
+              onChange={(e) => setFormData({ ...formData, footerWhatsappTitle: e.target.value })}
+              placeholder="Order Direct via WhatsApp"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              Footer Location / Country Label
+            </label>
+            <input
+              type="text"
+              value={formData.footerLocation || ''}
+              onChange={(e) => setFormData({ ...formData, footerLocation: e.target.value })}
+              placeholder="Bangladesh"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+            />
+          </div>
+        </div>
+
+        <div className="text-xs">
+          <label className="block font-bold text-slate-700 mb-1">
+            WhatsApp Order Box Description
+          </label>
+          <textarea
+            rows={2}
+            value={formData.footerWhatsappDesc || ''}
+            onChange={(e) => setFormData({ ...formData, footerWhatsappDesc: e.target.value })}
+            placeholder="Message shown inside the WhatsApp quick-order card in the footer..."
+            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-2 border-t border-slate-100">
           <div>
             <label className="block font-bold text-slate-700 mb-1">Copyright Line</label>
             <input
               type="text"
               value={formData.footerCopyright}
               onChange={(e) => setFormData({ ...formData, footerCopyright: e.target.value })}
+              placeholder="© Your Store — All Rights Reserved"
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
             />
           </div>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Creator Attribution</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="font-bold text-slate-700">Creator / Developer Credit</label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={formData.showFooterCredit !== false}
+                  onChange={(e) =>
+                    setFormData({ ...formData, showFooterCredit: e.target.checked })
+                  }
+                  className="accent-rose-600"
+                />
+                <span>Show Credit</span>
+              </label>
+            </div>
             <input
               type="text"
+              disabled={formData.showFooterCredit === false}
               value={formData.footerCredit}
               onChange={(e) => setFormData({ ...formData, footerCredit: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold disabled:opacity-50"
             />
+          </div>
+        </div>
+      </div>
+
+      {/* About Us & Store Policies */}
+      <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-xs space-y-4">
+        <div>
+          <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <FileText className="w-4 h-4 text-slate-700" />
+            <span>About Us &amp; Store Policies</span>
+          </h2>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Displayed on the About Us, Delivery Info, Return Policy, Privacy Policy, and Terms pages.
+          </p>
+        </div>
+
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">About Us Content</label>
+            <textarea
+              rows={3}
+              value={formData.aboutUs || ''}
+              onChange={(e) => setFormData({ ...formData, aboutUs: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Delivery Information</label>
+            <textarea
+              rows={2}
+              value={formData.deliveryInformation || ''}
+              onChange={(e) =>
+                setFormData({ ...formData, deliveryInformation: e.target.value })
+              }
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Return &amp; Refund Policy</label>
+            <textarea
+              rows={2}
+              value={formData.returnPolicy || ''}
+              onChange={(e) => setFormData({ ...formData, returnPolicy: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Privacy Policy</label>
+              <textarea
+                rows={3}
+                value={formData.privacyPolicy || ''}
+                onChange={(e) => setFormData({ ...formData, privacyPolicy: e.target.value })}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Terms &amp; Conditions</label>
+              <textarea
+                rows={3}
+                value={formData.termsAndConditions || ''}
+                onChange={(e) =>
+                  setFormData({ ...formData, termsAndConditions: e.target.value })
+                }
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+              />
+            </div>
           </div>
         </div>
       </div>

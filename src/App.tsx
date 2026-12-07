@@ -75,6 +75,7 @@ class AppErrorBoundary extends React.Component<
 
 function MainContent() {
   const {
+    settings,
     adminUser,
     categories,
     products,
@@ -97,6 +98,13 @@ function MainContent() {
   >([{ view: 'home' }]);
   const [isUserAuthModalOpen, setIsUserAuthModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+
+  // Keep browser tab title synced with store websiteName and tagline
+  useEffect(() => {
+    const siteName = settings?.websiteName?.trim() || 'Offer Flow';
+    const tag = settings?.tagline?.trim();
+    document.title = tag ? `${siteName} — ${tag}` : siteName;
+  }, [settings?.websiteName, settings?.tagline]);
 
   // Auto-open Admin Dashboard after returning from a successful mobile Google Redirect sign-in
   useEffect(() => {
@@ -212,7 +220,7 @@ function MainContent() {
           <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-4">
             <div className="w-12 h-12 rounded-full border-4 border-rose-500 border-t-transparent animate-spin"></div>
             <p className="text-xs font-bold text-slate-500 tracking-wider uppercase">
-              Loading Offer Flow Bangladesh...
+              Loading {settings?.websiteName?.trim() || 'Storefront'}...
             </p>
           </div>
         ) : (

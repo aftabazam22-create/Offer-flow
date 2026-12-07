@@ -43,6 +43,7 @@ import {
   isEmbeddedIframe,
 } from '../firebase.js';
 import { useStore } from '../context/StoreContext.js';
+import { getBrandInitials } from '../utils/brandUtils.js';
 
 const BD_DISTRICTS = [
   'Dhaka',
@@ -119,6 +120,7 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
   onOpenAdminLogin,
 }) => {
   const {
+    settings,
     firebaseUser,
     userProfile,
     updateUserProfile,
@@ -131,6 +133,8 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
     authRedirectError,
     clearAuthRedirectError,
   } = useStore();
+  const brandName = settings?.websiteName?.trim() || 'Offer Flow';
+  const brandInitials = getBrandInitials(brandName);
 
   const [mode, setMode] = useState<'login' | 'phone' | 'register'>('login');
   const [fullName, setFullName] = useState('');
@@ -572,19 +576,33 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
 
               <div className="relative z-10 space-y-4 md:space-y-6 pr-8 md:pr-0">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-600 to-rose-700 flex items-center justify-center text-white font-black text-sm tracking-tight shadow-md shadow-rose-900/40">
-                    OF
-                  </div>
-                  <span className="text-base font-extrabold tracking-tight text-white">
-                    OFFER<span className="text-rose-400">FLOW</span>
+                  {settings?.logoUrl ? (
+                    <img
+                      src={settings.logoUrl}
+                      alt={brandName}
+                      className="w-9 h-9 rounded-xl object-cover bg-white border border-white/20 shrink-0 shadow-md"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-600 to-rose-700 flex items-center justify-center text-white font-black text-sm tracking-tight shadow-md shadow-rose-900/40 shrink-0">
+                      {brandInitials}
+                    </div>
+                  )}
+                  <span className="text-base font-extrabold tracking-tight text-white truncate">
+                    {brandName.toLowerCase() === 'offer flow' ? (
+                      <>
+                        OFFER<span className="text-rose-400">FLOW</span>
+                      </>
+                    ) : (
+                      brandName
+                    )}
                   </span>
                 </div>
 
                 <div className="space-y-1.5">
                   <h2 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-white text-balance leading-snug">
                     {mode === 'register'
-                      ? t('Join Offer Flow Membership', 'নতুন সদস্য হিসেবে যোগ দিন')
-                      : t('Welcome back to Offer Flow', 'অফার ফ্লো-তে স্বাগতম')}
+                      ? t(`Join ${brandName} Membership`, 'নতুন সদস্য হিসেবে যোগ দিন')
+                      : t(`Welcome back to ${brandName}`, `${brandName}-এ স্বাগতম`)}
                   </h2>
                   <p className="text-xs text-slate-300 leading-relaxed">
                     {t(
@@ -976,7 +994,7 @@ export const UserAuthModal: React.FC<UserAuthModalProps> = ({
                         {loading
                           ? t('Signing you in...', 'অপেক্ষা করুন...')
                           : mode === 'login'
-                          ? t('Sign In to Offer Flow', 'লগইন সম্পন্ন করুন')
+                          ? t(`Sign In to ${brandName}`, 'লগইন সম্পন্ন করুন')
                           : t('Create Free Account', 'নতুন অ্যাকাউন্ট তৈরি করুন')}
                       </span>
                       {!loading && <ArrowRight className="w-3.5 h-3.5" />}

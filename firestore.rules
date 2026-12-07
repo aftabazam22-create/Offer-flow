@@ -248,18 +248,49 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'updatedAt',
           'websiteName', 'tagline', 'logoUrl', 'contactPhone', 'whatsappNumber',
+          'contactEmail', 'storeAddress',
           'facebookPage', 'tiktokLink', 'announcementBarText', 'announcementBarActive',
           'currencySymbol', 'currencyCode', 'deliveryChargeInsideDhaka',
           'deliveryChargeOutsideDhaka', 'freeDeliveryEnabled', 'freeDeliveryThreshold', 'deliveryInformation',
           'returnPolicy', 'privacyPolicy', 'termsAndConditions', 'aboutUs',
-          'footerCopyright', 'footerCredit',
+          'footerDescription', 'footerExploreTitle', 'footerSupportTitle',
+          'footerWhatsappTitle', 'footerWhatsappDesc', 'footerLocation',
+          'footerCopyright', 'footerCredit', 'showFooterTrustBar', 'showFooterCredit',
           'isActive', 'title', 'titleBn', 'endTime', 'discountHighlight'
         ]) &&
         isValidId(data.id) &&
+        (!('websiteName' in data) || (data.websiteName is string && data.websiteName.size() <= 120)) &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200)) &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 400000)) &&
+        (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 40)) &&
+        (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 40)) &&
+        (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 160)) &&
+        (!('storeAddress' in data) || (data.storeAddress is string && data.storeAddress.size() <= 300)) &&
+        (!('facebookPage' in data) || (data.facebookPage is string && data.facebookPage.size() <= 300)) &&
+        (!('tiktokLink' in data) || (data.tiktokLink is string && data.tiktokLink.size() <= 300)) &&
+        (!('announcementBarText' in data) || (data.announcementBarText is string && data.announcementBarText.size() <= 400)) &&
+        (!('announcementBarActive' in data) || data.announcementBarActive is bool) &&
+        (!('currencySymbol' in data) || (data.currencySymbol is string && data.currencySymbol.size() <= 12)) &&
+        (!('currencyCode' in data) || (data.currencyCode is string && data.currencyCode.size() <= 12)) &&
         (!('freeDeliveryEnabled' in data) || data.freeDeliveryEnabled is bool) &&
         (!('freeDeliveryThreshold' in data) || (data.freeDeliveryThreshold is number && data.freeDeliveryThreshold >= 0)) &&
         (!('deliveryChargeInsideDhaka' in data) || (data.deliveryChargeInsideDhaka is number && data.deliveryChargeInsideDhaka >= 0)) &&
         (!('deliveryChargeOutsideDhaka' in data) || (data.deliveryChargeOutsideDhaka is number && data.deliveryChargeOutsideDhaka >= 0)) &&
+        (!('deliveryInformation' in data) || (data.deliveryInformation is string && data.deliveryInformation.size() <= 2000)) &&
+        (!('returnPolicy' in data) || (data.returnPolicy is string && data.returnPolicy.size() <= 4000)) &&
+        (!('privacyPolicy' in data) || (data.privacyPolicy is string && data.privacyPolicy.size() <= 4000)) &&
+        (!('termsAndConditions' in data) || (data.termsAndConditions is string && data.termsAndConditions.size() <= 4000)) &&
+        (!('aboutUs' in data) || (data.aboutUs is string && data.aboutUs.size() <= 4000)) &&
+        (!('footerDescription' in data) || (data.footerDescription is string && data.footerDescription.size() <= 1000)) &&
+        (!('footerExploreTitle' in data) || (data.footerExploreTitle is string && data.footerExploreTitle.size() <= 120)) &&
+        (!('footerSupportTitle' in data) || (data.footerSupportTitle is string && data.footerSupportTitle.size() <= 120)) &&
+        (!('footerWhatsappTitle' in data) || (data.footerWhatsappTitle is string && data.footerWhatsappTitle.size() <= 120)) &&
+        (!('footerWhatsappDesc' in data) || (data.footerWhatsappDesc is string && data.footerWhatsappDesc.size() <= 500)) &&
+        (!('footerLocation' in data) || (data.footerLocation is string && data.footerLocation.size() <= 120)) &&
+        (!('footerCopyright' in data) || (data.footerCopyright is string && data.footerCopyright.size() <= 200)) &&
+        (!('footerCredit' in data) || (data.footerCredit is string && data.footerCredit.size() <= 200)) &&
+        (!('showFooterTrustBar' in data) || data.showFooterTrustBar is bool) &&
+        (!('showFooterCredit' in data) || data.showFooterCredit is bool) &&
         data.updatedAt is timestamp;
     }
 

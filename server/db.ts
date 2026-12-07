@@ -514,6 +514,8 @@ const INITIAL_SETTINGS: SiteSettings = {
   logoUrl: '',
   contactPhone: '01745329020',
   whatsappNumber: '01745329020',
+  contactEmail: 'support@offerflow.com.bd',
+  storeAddress: 'Dhaka, Bangladesh',
   facebookPage: 'https://facebook.com/offerflowbd',
   tiktokLink: 'https://tiktok.com/@offerflowbd',
   announcementBarText: '⚡ Welcome to Offer Flow! 10% OFF with code OFFERFLOW10 • Fast WhatsApp Ordering & Cash on Delivery across Bangladesh!',
@@ -529,8 +531,18 @@ const INITIAL_SETTINGS: SiteSettings = {
   privacyPolicy: 'Offer Flow values your personal privacy. We never share your contact or address details with any third parties other than the delivery courier handling your parcel.',
   termsAndConditions: 'All orders placed via our WhatsApp ordering system are confirmed by our representative before dispatch. Cash on Delivery is available across Bangladesh.',
   aboutUs: 'Offer Flow is a premier curated e-commerce marketplace in Bangladesh committed to bringing verified gadgets, lifestyle essentials, authentic ethnic fashion, and home appliances at competitive honest prices with seamless WhatsApp convenience.',
+  footerDescription:
+    'Bangladesh’s premier online shopping destination for smart gadgets, electronics, authentic fashion, and daily essentials with effortless WhatsApp ordering.',
+  footerExploreTitle: 'Explore Marketplace',
+  footerSupportTitle: 'Customer Support',
+  footerWhatsappTitle: 'Order Direct via WhatsApp',
+  footerWhatsappDesc:
+    'No lengthy forms. Simply tap Buy Now on any product or message us directly with your order details.',
+  footerLocation: 'Bangladesh',
   footerCopyright: '© Offer Flow — All Rights Reserved',
   footerCredit: 'App/Web by A.Y HEJAJ',
+  showFooterTrustBar: true,
+  showFooterCredit: true,
 };
 
 const INITIAL_COUPONS: Coupon[] = [

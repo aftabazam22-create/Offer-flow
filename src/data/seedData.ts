@@ -446,6 +446,8 @@ export const SEED_SETTINGS: SiteSettings = {
   logoUrl: '',
   contactPhone: '01745329020',
   whatsappNumber: '01745329020',
+  contactEmail: 'support@offerflow.com.bd',
+  storeAddress: 'Dhaka, Bangladesh',
   facebookPage: 'https://facebook.com/offerflowbd',
   tiktokLink: 'https://tiktok.com/@offerflowbd',
   announcementBarText:
@@ -467,6 +469,16 @@ export const SEED_SETTINGS: SiteSettings = {
     'All orders placed are confirmed by our representative before dispatch. Cash on Delivery is available across Bangladesh.',
   aboutUs:
     'Offer Flow is a premier curated e-commerce marketplace in Bangladesh committed to bringing verified gadgets, lifestyle essentials, authentic ethnic fashion, and home appliances at honest prices.',
+  footerDescription:
+    'Bangladesh’s premier online shopping destination for smart gadgets, electronics, authentic fashion, and daily essentials with effortless WhatsApp ordering.',
+  footerExploreTitle: 'Explore Marketplace',
+  footerSupportTitle: 'Customer Support',
+  footerWhatsappTitle: 'Order Direct via WhatsApp',
+  footerWhatsappDesc:
+    'No lengthy forms. Simply tap Buy Now on any product or message us directly with your order details.',
+  footerLocation: 'Bangladesh',
   footerCopyright: '© Offer Flow — All Rights Reserved',
   footerCredit: 'App/Web by A.Y HEJAJ',
+  showFooterTrustBar: true,
+  showFooterCredit: true,
 };

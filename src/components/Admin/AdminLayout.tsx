@@ -30,6 +30,7 @@ import { AdminSettings } from './AdminSettings.js';
 import { useStore } from '../../context/StoreContext.js';
 import { api } from '../../services/api.js';
 import { Order } from '../../types.js';
+import { getBrandInitials } from '../../utils/brandUtils.js';
 
 interface AdminLayoutProps {
   onNavigateStore: () => void;
@@ -131,7 +132,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ onNavigateStore, onBac
               />
             ) : (
               <div className="w-8 h-8 rounded-lg bg-rose-600 flex items-center justify-center font-black text-sm shrink-0">
-                OF
+                {getBrandInitials(settings?.websiteName)}
               </div>
             )}
             <span className="font-extrabold text-sm sm:text-base tracking-tight text-white">

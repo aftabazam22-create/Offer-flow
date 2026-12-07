@@ -8,7 +8,8 @@ interface BlogViewProps {
 }
 
 export const BlogView: React.FC<BlogViewProps> = ({ blogs }) => {
-  const { t } = useStore();
+  const { settings, t } = useStore();
+  const brandName = settings?.websiteName?.trim() || 'Offer Flow';
   const [selectedPost, setSelectedPost] = useState<BlogPost | null>(null);
 
   if (selectedPost) {
@@ -80,7 +81,7 @@ export const BlogView: React.FC<BlogViewProps> = ({ blogs }) => {
       <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-100 shadow-xs">
         <div className="flex items-center gap-2 text-xs font-bold text-rose-600 uppercase tracking-wider">
           <BookOpen className="w-4 h-4" />
-          <span>{t('Offer Flow Articles & Insights', 'নিবন্ধ ও শপিং গাইড')}</span>
+          <span>{t(`${brandName} Articles & Insights`, 'নিবন্ধ ও শপিং গাইড')}</span>
         </div>
         <h1 className="text-xl sm:text-3xl font-black text-slate-900 mt-1">
           {t('Shopping Guides & Tech Reviews', 'শপিং গাইড ও টেকনিক্যাল রিভিউ')}

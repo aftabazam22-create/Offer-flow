@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Sparkles, ArrowRight, Zap } from 'lucide-react';
 import { Banner } from '../types.js';
 import { useStore } from '../context/StoreContext.js';
+import { formatWhatsAppHref } from '../utils/brandUtils.js';
 
 interface HeroBannerProps {
   banners: Banner[];
@@ -9,7 +10,7 @@ interface HeroBannerProps {
 }
 
 export const HeroBannerSection: React.FC<HeroBannerProps> = ({ banners, onNavigate }) => {
-  const { t } = useStore();
+  const { settings, t } = useStore();
   const activeBanners = banners.filter((b) => b.isActive && b.showOnHomepage);
   const [currentIndex, setCurrentIndex] = useState(0);
 
@@ -79,7 +80,7 @@ export const HeroBannerSection: React.FC<HeroBannerProps> = ({ banners, onNaviga
           </button>
 
           <a
-            href="https://wa.me/8801745329020"
+            href={formatWhatsAppHref(settings?.whatsappNumber)}
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-1.5 px-3.5 py-2 sm:px-4 sm:py-2.5 bg-white/10 hover:bg-white/20 text-white text-[11px] sm:text-xs font-semibold rounded-xl backdrop-blur-md transition-colors"

@@ -215,6 +215,8 @@ export interface SiteSettings {
   logoUrl: string;
   contactPhone: string;
   whatsappNumber: string;
+  contactEmail: string;
+  storeAddress: string;
   facebookPage: string;
   tiktokLink: string;
   announcementBarText: string;
@@ -230,8 +232,16 @@ export interface SiteSettings {
   privacyPolicy: string;
   termsAndConditions: string;
   aboutUs: string;
+  footerDescription: string;
+  footerExploreTitle: string;
+  footerSupportTitle: string;
+  footerWhatsappTitle: string;
+  footerWhatsappDesc: string;
+  footerLocation: string;
   footerCopyright: string;
   footerCredit: string;
+  showFooterTrustBar: boolean;
+  showFooterCredit: boolean;
 }
 
 export interface CartItem {

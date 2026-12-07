@@ -1,9 +1,22 @@
 import React, { useState } from 'react';
 import { Phone, Mail, MapPin, ShieldCheck, Truck, RefreshCw, Send, CheckCircle2 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.js';
+import { formatWhatsAppHref, normalizeBdPhone } from '../utils/brandUtils.js';
 
 export const AboutPage: React.FC = () => {
-  const { t } = useStore();
+  const { settings, t } = useStore();
+  const brandName = settings?.websiteName?.trim() || 'Offer Flow';
+  const whatsappDisplay = normalizeBdPhone(settings?.whatsappNumber, '01745329020');
+  const whatsappHref = formatWhatsAppHref(whatsappDisplay);
+  const showCredit = settings?.showFooterCredit !== false;
+  const creditText = settings?.footerCredit?.trim() || 'App/Web by A.Y HEJAJ';
+  const aboutBody =
+    settings?.aboutUs?.trim() ||
+    t(
+      `${brandName} is committed to delivering genuine smart technology, trendy gadgets, authentic fashion, and daily essentials directly to doorsteps across Bangladesh with unmatched speed, transparency, and hassle-free WhatsApp purchasing.`,
+      `${brandName} একটি বিশ্বস্ত ই-কমার্স প্ল্যাটফর্ম যা বাংলাদেশের ৬৪ জেলার গ্রাহকদের কাছে অথেন্টিক গ্যাজেট, ফ্যাশন ও হোম অ্যাপ্লায়েন্সেস দ্রুত ও ক্যাশ অন ডেলিভারিতে পৌঁছে দিতে প্রতিশ্রুতিবদ্ধ।`
+    );
+
   return (
     <div className="max-w-4xl mx-auto space-y-8 bg-white p-6 sm:p-12 rounded-3xl border border-slate-100 shadow-sm">
       <div className="space-y-3">
@@ -11,13 +24,13 @@ export const AboutPage: React.FC = () => {
           {t('Our Story & Philosophy', 'আমাদের সম্পর্কে')}
         </span>
         <h1 className="text-2xl sm:text-4xl font-black text-slate-900 leading-tight">
-          {t('Offer Flow — Empowering Bangladeshi Shoppers with True Value', 'অফার ফ্লো — সাশ্রয়ী ও নির্ভরযোগ্য কেনাকাটার সেরা মাধ্যম')}
-        </h1>
-        <p className="text-sm text-slate-600 leading-relaxed">
           {t(
-            'Founded with a straightforward mission: deliver genuine smart technology, trendy gadgets, authentic ethnic fashion, and daily essentials directly to doorsteps across all 64 districts of Bangladesh with unmatched speed, transparency, and hassle-free WhatsApp purchasing.',
-            'অফার ফ্লো একটি বিশ্বস্ত ই-কমার্স প্ল্যাটফর্ম যা বাংলাদেশের ৬৪ জেলার গ্রাহকদের কাছে অথেন্টিক গ্যাজেট, ফ্যাশন ও হোম অ্যাপ্লায়েন্সেস দ্রুত ও ক্যাশ অন ডেলিভারিতে পৌঁছে দিতে প্রতিশ্রুতিবদ্ধ।'
+            `${brandName} — Empowering Shoppers with True Value`,
+            `${brandName} — সাশ্রয়ী ও নির্ভরযোগ্য কেনাকাটার সেরা মাধ্যম`
           )}
+        </h1>
+        <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+          {aboutBody}
         </p>
       </div>
 
@@ -34,7 +47,8 @@ export const AboutPage: React.FC = () => {
           <Truck className="w-6 h-6 text-emerald-600" />
           <h3 className="font-bold text-slate-800 text-sm">{t('Express Nationwide Logistics', 'দ্রুত ডেলিভারি')}</h3>
           <p className="text-xs text-slate-500">
-            {t('Next-day in Dhaka and 48-72 hour dispatch to all divisions and thanas.', 'সারা দেশে দ্রুত কুরিয়ার সার্ভিসের মাধ্যমে নিরাপদ ডেলিভারি।')}
+            {settings?.deliveryInformation?.trim() ||
+              t('Next-day in Dhaka and 48-72 hour dispatch to all divisions and thanas.', 'সারা দেশে দ্রুত কুরিয়ার সার্ভিসের মাধ্যমে নিরাপদ ডেলিভারি।')}
           </p>
         </div>
 
@@ -49,11 +63,13 @@ export const AboutPage: React.FC = () => {
 
       <div className="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
-          <h4 className="text-sm font-bold text-slate-800">Architect & Web Director</h4>
-          <p className="text-xs text-slate-500">Crafted with precision by A.Y HEJAJ</p>
+          <h4 className="text-sm font-bold text-slate-800">{brandName}</h4>
+          {showCredit && creditText && (
+            <p className="text-xs text-slate-500">{creditText}</p>
+          )}
         </div>
         <a
-          href="https://wa.me/8801745329020"
+          href={whatsappHref}
           target="_blank"
           rel="noreferrer"
           className="px-6 py-2.5 bg-emerald-600 text-white rounded-full text-xs font-bold shadow-md hover:bg-emerald-500 transition-colors"
@@ -66,11 +82,17 @@ export const AboutPage: React.FC = () => {
 };
 
 export const ContactPage: React.FC = () => {
-  const { t, showToast } = useStore();
+  const { settings, t, showToast } = useStore();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
   const [sent, setSent] = useState(false);
+
+  const whatsappDisplay = normalizeBdPhone(settings?.whatsappNumber, '01745329020');
+  const contactPhoneDisplay = normalizeBdPhone(settings?.contactPhone, whatsappDisplay);
+  const whatsappHref = formatWhatsAppHref(whatsappDisplay);
+  const contactEmail = settings?.contactEmail?.trim() || 'support@offerflow.com.bd';
+  const storeAddress = settings?.storeAddress?.trim() || 'Dhaka, Bangladesh';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,12 +118,12 @@ export const ContactPage: React.FC = () => {
         {/* Contact Info Cards */}
         <div className="space-y-4">
           <a
-            href="https://wa.me/8801745329020"
+            href={whatsappHref}
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-100 hover:bg-emerald-100/70 transition-colors group"
           >
-            <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold">
+            <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shrink-0">
               <Phone className="w-6 h-6" />
             </div>
             <div>
@@ -109,33 +131,43 @@ export const ContactPage: React.FC = () => {
                 {t('WhatsApp Hotline (Direct)', 'হোয়াটসঅ্যাপ হটলাইন')}
               </span>
               <span className="text-base font-black text-slate-900 group-hover:text-emerald-700 transition-colors">
-                01745329020
+                {whatsappDisplay}
               </span>
+              {contactPhoneDisplay !== whatsappDisplay && (
+                <span className="text-xs text-slate-600 block">
+                  {t('Phone', 'ফোন')}: {contactPhoneDisplay}
+                </span>
+              )}
               <span className="text-[11px] text-slate-500 block">{t('Instant response 9 AM - 11 PM', 'সকাল ৯টা থেকে রাত ১১টা')}</span>
             </div>
           </a>
 
-          <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100">
-            <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold">
-              <Mail className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                {t('Email Support', 'ইমেইল')}
-              </span>
-              <span className="text-sm font-bold text-slate-900">support@offerflow.com.bd</span>
-            </div>
-          </div>
+          {contactEmail && (
+            <a
+              href={`mailto:${contactEmail}`}
+              className="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:bg-slate-100 transition-colors"
+            >
+              <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold shrink-0">
+                <Mail className="w-6 h-6" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
+                  {t('Email Support', 'ইমেইল')}
+                </span>
+                <span className="text-sm font-bold text-slate-900 break-all">{contactEmail}</span>
+              </div>
+            </a>
+          )}
 
           <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100">
-            <div className="w-12 h-12 rounded-xl bg-rose-600 text-white flex items-center justify-center font-bold">
+            <div className="w-12 h-12 rounded-xl bg-rose-600 text-white flex items-center justify-center font-bold shrink-0">
               <MapPin className="w-6 h-6" />
             </div>
             <div>
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 {t('Corporate Dispatch Office', 'অফিস ঠিকানা')}
               </span>
-              <span className="text-sm font-bold text-slate-900">Dhaka, Bangladesh</span>
+              <span className="text-sm font-bold text-slate-900">{storeAddress}</span>
             </div>
           </div>
         </div>
@@ -200,17 +232,25 @@ export const ContactPage: React.FC = () => {
 };
 
 export const PolicyPage: React.FC<{ type: 'privacy' | 'terms' | 'returns' }> = ({ type }) => {
-  const { t } = useStore();
+  const { settings, t } = useStore();
+  const brandName = settings?.websiteName?.trim() || 'Offer Flow';
+  const whatsappDisplay = normalizeBdPhone(settings?.whatsappNumber, '01745329020');
 
   if (type === 'returns') {
+    const customReturn = settings?.returnPolicy?.trim();
     return (
       <div className="max-w-3xl mx-auto bg-white p-6 sm:p-10 rounded-3xl border border-slate-100 shadow-sm space-y-6">
         <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
           {t('7-Day Return & Replacement Policy', '৭ দিনের রিটার্ন ও রিফান্ড পলিসি')}
         </h1>
         <div className="space-y-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
+          {customReturn && (
+            <p className="whitespace-pre-line text-slate-700 font-medium bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              {customReturn}
+            </p>
+          )}
           <p>
-            At <strong>Offer Flow</strong>, customer confidence is our highest priority. We want you to purchase with complete peace of mind across Bangladesh.
+            At <strong>{brandName}</strong>, customer confidence is our highest priority. We want you to purchase with complete peace of mind across Bangladesh.
           </p>
           <h3 className="text-base font-bold text-slate-800 pt-2">Eligibility for Return or Replacement:</h3>
           <ul className="list-disc pl-5 space-y-1.5">
@@ -220,7 +260,7 @@ export const PolicyPage: React.FC<{ type: 'privacy' | 'terms' | 'returns' }> = (
           </ul>
           <h3 className="text-base font-bold text-slate-800 pt-2">How to Request:</h3>
           <p>
-            Simply contact our official WhatsApp hotline <strong>01745329020</strong> within 7 days of receiving the package with an unboxing photo or video. Our courier partner will schedule a reverse pickup or quick replacement at your location.
+            Simply contact our official WhatsApp hotline <strong>{whatsappDisplay}</strong> within 7 days of receiving the package with an unboxing photo or video. Our courier partner will schedule a reverse pickup or quick replacement at your location.
           </p>
         </div>
       </div>
@@ -228,14 +268,20 @@ export const PolicyPage: React.FC<{ type: 'privacy' | 'terms' | 'returns' }> = (
   }
 
   if (type === 'privacy') {
+    const customPrivacy = settings?.privacyPolicy?.trim();
     return (
       <div className="max-w-3xl mx-auto bg-white p-6 sm:p-10 rounded-3xl border border-slate-100 shadow-sm space-y-6">
         <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
           {t('Privacy Policy', 'গোপনীয়তা নীতি')}
         </h1>
         <div className="space-y-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
+          {customPrivacy && (
+            <p className="whitespace-pre-line text-slate-700 font-medium bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              {customPrivacy}
+            </p>
+          )}
           <p>
-            Offer Flow respects your privacy and is committed to protecting your personal information. This policy explains what information we collect and how we utilize it to serve your orders effectively.
+            <strong>{brandName}</strong> respects your privacy and is committed to protecting your personal information. This policy explains what information we collect and how we utilize it to serve your orders effectively.
           </p>
           <h3 className="text-base font-bold text-slate-800 pt-2">Information Collected:</h3>
           <p>
@@ -250,14 +296,20 @@ export const PolicyPage: React.FC<{ type: 'privacy' | 'terms' | 'returns' }> = (
     );
   }
 
+  const customTerms = settings?.termsAndConditions?.trim();
   return (
     <div className="max-w-3xl mx-auto bg-white p-6 sm:p-10 rounded-3xl border border-slate-100 shadow-sm space-y-6">
       <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
         {t('Terms & Conditions', 'শর্তাবলী')}
       </h1>
       <div className="space-y-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
+        {customTerms && (
+          <p className="whitespace-pre-line text-slate-700 font-medium bg-slate-50 p-4 rounded-2xl border border-slate-100">
+            {customTerms}
+          </p>
+        )}
         <p>
-          By accessing and placing orders on Offer Flow, you agree to comply with and be bound by the following operating terms and conditions.
+          By accessing and placing orders on <strong>{brandName}</strong>, you agree to comply with and be bound by the following operating terms and conditions.
         </p>
         <h3 className="text-base font-bold text-slate-800 pt-2">Pricing & Availability:</h3>
         <p>

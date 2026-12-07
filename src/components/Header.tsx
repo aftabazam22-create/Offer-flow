@@ -18,6 +18,11 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.js';
+import {
+  getBrandInitials,
+  formatWhatsAppHref,
+  normalizeBdPhone,
+} from '../utils/brandUtils.js';
 
 interface HeaderProps {
   currentView: string;
@@ -56,6 +61,11 @@ export const Header: React.FC<HeaderProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [announcementClosed, setAnnouncementClosed] = useState(false);
   const [threeDotOpen, setThreeDotOpen] = useState(false);
+
+  const brandName = settings?.websiteName?.trim() || 'Offer Flow';
+  const brandInitials = getBrandInitials(brandName);
+  const whatsappDisplay = normalizeBdPhone(settings?.whatsappNumber, '01745329020');
+  const whatsappHref = formatWhatsAppHref(whatsappDisplay);
 
   // Close menus on view change
   useEffect(() => {
@@ -103,7 +113,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 overflow-hidden text-center mx-auto truncate">
                 <span className="inline-flex items-center gap-1 bg-white/20 px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider shrink-0">
-                  <Tag className="w-2.5 h-2.5" /> Offer Flow
+                  <Tag className="w-2.5 h-2.5" /> {brandName}
                 </span>
                 <span className="truncate">{settings.announcementBarText}</span>
               </div>
@@ -162,7 +172,7 @@ export const Header: React.FC<HeaderProps> = ({
                   />
                 ) : (
                   <div className="w-7 h-7 sm:w-9 sm:h-9 md:w-10 md:h-10 rounded-lg md:rounded-xl bg-gradient-to-br from-rose-600 to-red-600 flex items-center justify-center text-white font-black text-xs sm:text-sm md:text-lg shadow-sm shadow-rose-500/20 border border-rose-400/30 shrink-0">
-                    OF
+                    {brandInitials}
                   </div>
                 )}
                 <div className="flex flex-col min-w-0">
@@ -637,7 +647,7 @@ export const Header: React.FC<HeaderProps> = ({
                   />
                 ) : (
                   <div className="w-7 h-7 rounded-lg bg-rose-600 flex items-center justify-center font-black text-xs shrink-0">
-                    OF
+                    {brandInitials}
                   </div>
                 )}
                 <span className="font-extrabold text-sm tracking-tight truncate">
@@ -744,14 +754,17 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
 
                 <a
-                  href={`https://wa.me/8801745329020`}
+                  href={whatsappHref}
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center justify-center gap-2 w-full py-2.5 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-xs hover:bg-emerald-700"
                 >
                   <Phone className="w-4 h-4" />
                   <span>
-                    {t('Order via WhatsApp (01745329020)', 'হোয়াটসঅ্যাপে অর্ডার করুন (০১৭৪৫৩২৯০২০)')}
+                    {t(
+                      `Order via WhatsApp (${whatsappDisplay})`,
+                      `হোয়াটসঅ্যাপে অর্ডার করুন (${whatsappDisplay})`
+                    )}
                   </span>
                 </a>
 
