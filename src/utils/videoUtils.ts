@@ -157,6 +157,8 @@ function readBlobAsDataUrl(blob: Blob): Promise<string> {
 function pickSupportedRecorderMime(): string {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
+    'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp9',
     'video/webm;codecs=vp8',
     'video/webm',
@@ -184,10 +186,14 @@ async function compressVideoBlob(
 
   const objectUrl = URL.createObjectURL(file);
   const video = document.createElement('video');
-  video.muted = true;
+  // Keep video unmuted so AudioContext can capture audio track; since source isn't routed to audioCtx.destination, it stays silent during compression
+  video.muted = false;
+  video.volume = 1;
   video.playsInline = true;
   video.preload = 'auto';
   video.src = objectUrl;
+
+  let audioCtx: AudioContext | null = null;
 
   try {
     onProgress?.(10, 'Loading video...');
@@ -217,9 +223,10 @@ async function compressVideoBlob(
     const maxBinaryBytes = Math.floor((maxEncodedLength * 3) / 4) - 2048;
     // Target ~85% of budget to ensure safe base64 encoding headroom
     const safeBinaryBudget = Math.floor(maxBinaryBytes * 0.85);
+    const audioBitsPerSecond = 32000;
     const videoBitsPerSecond = Math.max(
-      140000,
-      Math.min(480000, Math.floor((safeBinaryBudget * 8) / Math.max(targetDuration, 2)))
+      120000,
+      Math.min(440000, Math.floor((safeBinaryBudget * 8) / Math.max(targetDuration, 2)) - audioBitsPerSecond)
     );
 
     const srcWidth = video.videoWidth || 480;
@@ -244,9 +251,34 @@ async function compressVideoBlob(
     }
 
     const stream = canvas.captureStream(18);
+
+    // Capture audio track from video without playing loudly through speakers
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume().catch(() => {});
+        }
+        const sourceNode = audioCtx.createMediaElementSource(video);
+        const destNode = audioCtx.createMediaStreamDestination();
+        sourceNode.connect(destNode);
+        destNode.stream.getAudioTracks().forEach((track) => {
+          stream.addTrack(track);
+        });
+      }
+    } catch {
+      // Fallback gracefully if audio capture isn't permitted
+      video.muted = true;
+    }
+
+    const hasAudioTrack = stream.getAudioTracks().length > 0;
     const recorder = new MediaRecorder(stream, {
       mimeType,
       videoBitsPerSecond,
+      ...(hasAudioTrack ? { audioBitsPerSecond } : {}),
     });
 
     const chunks: BlobPart[] = [];
@@ -311,14 +343,23 @@ async function compressVideoBlob(
         .then(() => {
           rafId = requestAnimationFrame(drawFrame);
         })
-        .catch((playErr) => {
-          window.clearTimeout(safetyTimer);
-          reject(
-            new Error(
-              playErr?.message ||
-                'Could not play selected video for compression. Please paste a video link instead.'
-            )
-          );
+        .catch(() => {
+          // Retry muted if browser autoplay policy rejected unmuted play after async await
+          video.muted = true;
+          video
+            .play()
+            .then(() => {
+              rafId = requestAnimationFrame(drawFrame);
+            })
+            .catch((playErr) => {
+              window.clearTimeout(safetyTimer);
+              reject(
+                new Error(
+                  playErr?.message ||
+                    'Could not play selected video for compression. Please paste a video link instead.'
+                )
+              );
+            });
         });
     });
 
@@ -337,6 +378,9 @@ async function compressVideoBlob(
   } finally {
     video.src = '';
     URL.revokeObjectURL(objectUrl);
+    if (audioCtx && audioCtx.state !== 'closed') {
+      await audioCtx.close().catch(() => {});
+    }
   }
 }
 

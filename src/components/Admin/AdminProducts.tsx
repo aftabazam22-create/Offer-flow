@@ -1333,7 +1333,6 @@ export const AdminProducts: React.FC = () => {
                         source={previewVideo}
                         title={formData.name || 'Product video preview'}
                         poster={formData.images[0]}
-                        muted
                         compact
                       />
                     </div>

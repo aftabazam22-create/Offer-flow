@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Loader2, AlertCircle, ExternalLink, Play } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Loader2, AlertCircle, ExternalLink, Play, Volume2, VolumeX } from 'lucide-react';
 import { ParsedVideoSource } from '../utils/videoUtils.js';
 
 interface VideoPlayerProps {
@@ -13,6 +13,7 @@ interface VideoPlayerProps {
   objectFit?: 'contain' | 'cover';
   className?: string;
   compact?: boolean;
+  hideSoundToggle?: boolean;
 }
 
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
@@ -26,9 +27,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   objectFit = 'contain',
   className = '',
   compact = false,
+  hideSoundToggle = false,
 }) => {
   const [isLoading, setIsLoading] = useState(source.type !== 'external');
   const [hasError, setHasError] = useState(false);
+  const [isMuted, setIsMuted] = useState(muted);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    setIsMuted(muted);
+  }, [muted]);
 
   useEffect(() => {
     setHasError(false);
@@ -41,6 +49,43 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }, 6500);
     return () => window.clearTimeout(fallbackTimer);
   }, [source.src, source.type]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || source.type !== 'video') return;
+    el.muted = isMuted;
+    el.volume = 1;
+  }, [isMuted, source.type, source.src]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || source.type !== 'video' || !autoPlay) return;
+
+    el.muted = isMuted;
+    el.volume = 1;
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        // Browser blocked unmuted autoplay -> play muted and let user tap Unmute
+        el.muted = true;
+        setIsMuted(true);
+        el.play().catch(() => {});
+      });
+    }
+  }, [autoPlay, source.src, source.type]);
+
+  const handleToggleSound = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (videoRef.current) {
+      videoRef.current.muted = nextMuted;
+      videoRef.current.volume = 1;
+      if (!nextMuted && videoRef.current.paused) {
+        videoRef.current.play().catch(() => {});
+      }
+    }
+  };
 
   if (source.type === 'external' || hasError) {
     return (
@@ -103,24 +148,56 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       )}
 
       {source.type === 'video' ? (
-        <video
-          key={source.src}
-          src={source.src}
-          poster={poster || undefined}
-          controls={controls}
-          autoPlay={autoPlay}
-          muted={muted || autoPlay}
-          loop={loop}
-          playsInline
-          preload="metadata"
-          onLoadedData={() => setIsLoading(false)}
-          onCanPlay={() => setIsLoading(false)}
-          onError={() => {
-            setIsLoading(false);
-            setHasError(true);
-          }}
-          className={`w-full h-full ${objectFit === 'cover' ? 'object-cover' : 'object-contain'}`}
-        />
+        <>
+          <video
+            ref={videoRef}
+            key={source.src}
+            src={source.src}
+            poster={poster || undefined}
+            controls={controls}
+            autoPlay={autoPlay}
+            muted={isMuted}
+            loop={loop}
+            playsInline
+            preload="metadata"
+            onLoadedData={() => setIsLoading(false)}
+            onCanPlay={() => setIsLoading(false)}
+            onVolumeChange={(e) => {
+              const target = e.currentTarget;
+              setIsMuted(target.muted || target.volume === 0);
+            }}
+            onError={() => {
+              setIsLoading(false);
+              setHasError(true);
+            }}
+            className={`w-full h-full ${objectFit === 'cover' ? 'object-cover' : 'object-contain'}`}
+          />
+
+          {!hideSoundToggle && (
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+              className={`absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold backdrop-blur-sm border transition-colors ${
+                isMuted
+                  ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-400 shadow-lg'
+                  : 'bg-black/65 hover:bg-black/85 text-white border-white/20'
+              }`}
+            >
+              {isMuted ? (
+                <>
+                  <VolumeX className="w-3.5 h-3.5" />
+                  {!compact && <span>Tap for Sound</span>}
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3.5 h-3.5" />
+                  {!compact && <span>Sound On</span>}
+                </>
+              )}
+            </button>
+          )}
+        </>
       ) : (
         <>
           <iframe

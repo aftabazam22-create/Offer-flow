@@ -600,7 +600,6 @@ export const AdminProductAds: React.FC = () => {
                       source={previewParsedVideo}
                       title={form.title || 'Ad video preview'}
                       poster={form.image}
-                      muted
                       compact
                     />
                   </div>

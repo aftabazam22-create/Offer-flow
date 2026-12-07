@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Bell, Sparkles, ArrowRight, Video } from 'lucide-react';
+import { X, Bell, Sparkles, ArrowRight, Video, Volume2, VolumeX } from 'lucide-react';
 import { Advertisement, Product } from '../types.js';
 import { useStore } from '../context/StoreContext.js';
 import { parseVideoSource } from '../utils/videoUtils.js';
@@ -53,6 +53,7 @@ export const FloatingProductAdNotifier: React.FC<FloatingProductAdNotifierProps>
   const [adIndex, setAdIndex] = useState(0);
   const [mode, setMode] = useState<AdPopupMode>('edge');
   const [isPausedByHover, setIsPausedByHover] = useState(false);
+  const [edgeMuted, setEdgeMuted] = useState(true);
 
   const isSuppressedView =
     currentView === 'admin' || isBuyNowModalOpen || isCartOpen;
@@ -219,7 +220,7 @@ export const FloatingProductAdNotifier: React.FC<FloatingProductAdNotifierProps>
             src={videoSrc.src}
             poster={posterImage}
             autoPlay
-            muted
+            muted={edgeMuted}
             loop
             playsInline
             preload="metadata"
@@ -256,14 +257,29 @@ export const FloatingProductAdNotifier: React.FC<FloatingProductAdNotifierProps>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleDismiss}
-            aria-label="Close ad"
-            className="w-6 h-6 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {videoSrc?.type === 'video' && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEdgeMuted((m) => !m);
+                }}
+                aria-label={edgeMuted ? 'Unmute video' : 'Mute video'}
+                className="w-6 h-6 rounded-full bg-black/60 hover:bg-rose-600 text-white flex items-center justify-center transition-colors"
+              >
+                {edgeMuted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleDismiss}
+              aria-label="Close ad"
+              className="w-6 h-6 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="absolute bottom-2 left-3 right-3 text-white">

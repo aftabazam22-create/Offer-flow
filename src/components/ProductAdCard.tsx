@@ -2,8 +2,6 @@ import React, { useState } from 'react';
 import {
   Sparkles,
   Play,
-  Volume2,
-  VolumeX,
   ArrowRight,
   ExternalLink,
   Video,
@@ -28,7 +26,6 @@ export const ProductAdCard: React.FC<ProductAdCardProps> = ({
   onNavigate,
 }) => {
   const { formatPrice, t } = useStore();
-  const [isMuted, setIsMuted] = useState(true);
   const [isPlayingEmbed, setIsPlayingEmbed] = useState(false);
 
   const linkedProduct = ad.productId
@@ -84,29 +81,15 @@ export const ProductAdCard: React.FC<ProductAdCardProps> = ({
           }}
         >
           {parsedVideo?.type === 'video' ? (
-            <>
-              <VideoPlayer
-                source={parsedVideo}
-                title={ad.title}
-                poster={displayImage || undefined}
-                autoPlay
-                muted={isMuted}
-                loop
-                objectFit="cover"
-                compact
-              />
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsMuted((m) => !m);
-                }}
-                className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-sm border border-white/20"
-                aria-label={isMuted ? 'Unmute video' : 'Mute video'}
-              >
-                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
-            </>
+            <VideoPlayer
+              source={parsedVideo}
+              title={ad.title}
+              poster={displayImage || undefined}
+              autoPlay
+              muted
+              loop
+              objectFit="cover"
+            />
           ) : parsedVideo?.type === 'iframe' && isPlayingEmbed ? (
             <div className="w-full h-full min-h-[200px]">
               <VideoPlayer
